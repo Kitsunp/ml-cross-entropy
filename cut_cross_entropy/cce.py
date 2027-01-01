@@ -401,12 +401,12 @@ class LinearCrossEntropyFunction(torch.autograd.Function):
             grad_scale = 1.0
         elif reduction == "none":
             grad_scale = 1.0
-            grad_out = grad_out.view(-1)
+            grad_out = grad_out.reshape(-1)
         else:
             raise ValueError(f"Unknown reduction {reduction}")
 
         if grad_lse_out is not None:
-            grad_lse_out = grad_lse_out.view(-1)
+            grad_lse_out = grad_lse_out.reshape(-1)
 
         reduce_e_grad = False
         pg = None
