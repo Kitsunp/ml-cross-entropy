@@ -11,7 +11,7 @@ Write $\phi_i$ for a coordinate response, $Z=\#\{i:\phi_i=0\}$, $Q=\prod_{\phi_i
 | ID | Forward and backward | Status |
 |---|---|---|
 | LP0 | Sign parity times $\exp\sum_i\log(\lvert\phi_i\rvert+10^{-9})$. The backward multiplies by $\operatorname{sign}(\phi_i)/(\lvert\phi_i\rvert+10^{-9})$ and picks zero at zero. | [Current convention and observed crossing](leviathan-kernel.md). Existing checkpoints retain it. |
-| LP1 | Represent $Q$ by a signed mantissa and integer power of two. Keep the zero count saturated at two. | Research reference with separate storage or recomputation. |
+| LP1 | Represent $Q$ by a signed mantissa and integer power of two. The reference counts zeros in int32. | Research reference with separate storage or recomputation. |
 | LP2 | Retain a sum of logs over nonzeros and parity, together with the saturated count. Recover the nonzero partial via $\exp(\log\lvert Q\rvert-\log\lvert\phi_i\rvert)$ with the excluded factor's sign removed. | Research reference. Excluding a large term by subtraction can lose precision. |
 | Direct | Multiply each list of remaining factors, or use prefix and suffix products. | Independent ordinary-product control. A rounded $M/\phi_i$ cannot recover a representable derivative when $M$ underflows. |
 
