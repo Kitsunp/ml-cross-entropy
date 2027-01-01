@@ -1586,6 +1586,19 @@ if _TRITON_AVAILABLE:
         tl.store(output_ptr + row * HIDDEN + cols, value.to(output_ptr.dtype.element_ty), mask=active_mask)
 
     @triton.jit
+    def _jtok_load_grad_out(
+        grad_out_ptr, row, cols, active,
+        HIDDEN: tl.constexpr, GRAD_ROW_STRIDE: tl.constexpr, GRAD_COL_STRIDE: tl.constexpr,
+    ):
+        # Autograd may pass a transposed, sliced or expanded cotangent. A
+        # scalar loss.sum() can supply a single element with both strides 0.
+        if GRAD_ROW_STRIDE == -1 or (GRAD_ROW_STRIDE == HIDDEN and GRAD_COL_STRIDE == 1):
+            offsets = row * HIDDEN + cols
+        else:
+            offsets = row.to(tl.int64) * GRAD_ROW_STRIDE + cols.to(tl.int64) * GRAD_COL_STRIDE
+        return tl.load(grad_out_ptr + offsets, mask=active, other=0.0)
+
+    @triton.jit
     def _jtok_backward_single_tile_kernel(
         delta_ptr,
         z_ptr,
@@ -1618,6 +1631,8 @@ if _TRITON_AVAILABLE:
         MIXTURE: tl.constexpr,
         HAS_MASK: tl.constexpr,
         PARAM_GRADS: tl.constexpr,
+        GRAD_ROW_STRIDE: tl.constexpr = -1,
+        GRAD_COL_STRIDE: tl.constexpr = 1,
     ):
         """Recompute one complete row and accumulate its backward gradients.
 
@@ -1642,7 +1657,9 @@ if _TRITON_AVAILABLE:
             # The invalid branch is the identity. Do not evaluate a product
             # that can overflow and then enter a shared atomic as 0 * inf.
             if row_valid == 0:
-                upstream = tl.load(grad_out_ptr + row * HIDDEN + cols, mask=active_mask, other=0.0)
+                upstream = _jtok_load_grad_out(
+                    grad_out_ptr, row, cols, active_mask, HIDDEN, GRAD_ROW_STRIDE, GRAD_COL_STRIDE
+                )
                 tl.store(grad_delta_ptr + row * HIDDEN + cols, upstream, mask=active_mask)
                 for slot in tl.static_range(0, TOP_K):
                     tl.store(grad_weights_ptr + row * TOP_K + slot, 0.0, mask=row_mask)
@@ -1735,10 +1752,8 @@ if _TRITON_AVAILABLE:
 
         mixed = tl.where(row_valid, mixed, 0.0)
         direction, unit, inverse, eps_fraction = _jtok_scaled_normalization(mixed, NORM_EPS)
-        grad_out = tl.load(
-            grad_out_ptr + row * HIDDEN + cols,
-            mask=active_mask,
-            other=0.0,
+        grad_out = _jtok_load_grad_out(
+            grad_out_ptr, row, cols, active_mask, HIDDEN, GRAD_ROW_STRIDE, GRAD_COL_STRIDE
         ).to(tl.float32)
         delta_value = tl.load(
             delta_ptr + row * HIDDEN + cols,
@@ -2004,6 +2019,8 @@ if _TRITON_AVAILABLE:
         MIXTURE: tl.constexpr,
         HAS_MASK: tl.constexpr,
         PARAM_GRADS: tl.constexpr,
+        GRAD_ROW_STRIDE: tl.constexpr = -1,
+        GRAD_COL_STRIDE: tl.constexpr = 1,
     ):
         """Backward for rows whose hidden dimension spans multiple tiles.
 
@@ -2048,10 +2065,8 @@ if _TRITON_AVAILABLE:
         direction = (mixed / scale) / denominator
         inverse = (1.0 / scale) / denominator
         eps_fraction = (NORM_EPS / scale) / denominator
-        grad_out = tl.load(
-            grad_out_ptr + row * HIDDEN + cols,
-            mask=active_mask,
-            other=0.0,
+        grad_out = _jtok_load_grad_out(
+            grad_out_ptr, row, cols, active_mask, HIDDEN, GRAD_ROW_STRIDE, GRAD_COL_STRIDE
         ).to(tl.float32)
         delta_value = tl.load(
             delta_ptr + row * HIDDEN + cols,
@@ -2275,6 +2290,8 @@ if _TRITON_AVAILABLE:
         RESIDUAL_SCALE: tl.constexpr,
         MIXTURE: tl.constexpr,
         HAS_MASK: tl.constexpr,
+        GRAD_ROW_STRIDE: tl.constexpr = -1,
+        GRAD_COL_STRIDE: tl.constexpr = 1,
     ):
         """Reduce the normalization dot product over the complete hidden row.
 
@@ -2316,10 +2333,8 @@ if _TRITON_AVAILABLE:
                 mask=row_mask & (cols < HIDDEN),
                 other=0.0,
             ).to(tl.float32)
-            grad_out = tl.load(
-                grad_out_ptr + row * HIDDEN + cols,
-                mask=row_mask & (cols < HIDDEN),
-                other=0.0,
+            grad_out = _jtok_load_grad_out(
+                grad_out_ptr, row, cols, active, HIDDEN, GRAD_ROW_STRIDE, GRAD_COL_STRIDE
             ).to(tl.float32)
             scaler = tl.load(
                 scaler_ptr + cols,
@@ -2397,6 +2412,8 @@ if _TRITON_AVAILABLE:
         HAS_MASK: tl.constexpr,
         SINGLE_HIDDEN_TILE: tl.constexpr,
         ROUTE_VJP_FACTOR: tl.constexpr = False,
+        GRAD_ROW_STRIDE: tl.constexpr = -1,
+        GRAD_COL_STRIDE: tl.constexpr = 1,
     ):
         """Wide backward pass with token-local scalar reductions.
 
@@ -2433,10 +2450,8 @@ if _TRITON_AVAILABLE:
             direction = (mixed / scale) / denominator
             inverse = (1.0 / scale) / denominator
             eps_fraction = (NORM_EPS / scale) / denominator
-        grad_out = tl.load(
-            grad_out_ptr + row * HIDDEN + cols,
-            mask=active_mask,
-            other=0.0,
+        grad_out = _jtok_load_grad_out(
+            grad_out_ptr, row, cols, active_mask, HIDDEN, GRAD_ROW_STRIDE, GRAD_COL_STRIDE
         ).to(tl.float32)
         delta_value = tl.load(
             delta_ptr + row * HIDDEN + cols,
@@ -3463,6 +3478,8 @@ def _run_jtok_backward_triton(
             MIXTURE=bool(mixture),
             HAS_MASK=bool(valid_mask.numel()),
             PARAM_GRADS=True,
+            GRAD_ROW_STRIDE=grad_out.stride(0),
+            GRAD_COL_STRIDE=grad_out.stride(1),
             num_warps=4,
             num_stages=1,
         )
@@ -3546,6 +3563,8 @@ def _run_jtok_backward_triton(
                 HIDDEN=hidden,
                 BLOCK_H=block_h,
                 NUM_TILES=tile_plan.num_tiles,
+                GRAD_ROW_STRIDE=grad_out.stride(0),
+                GRAD_COL_STRIDE=grad_out.stride(1),
                 NORM_EPS=float(norm_eps),
                 RESIDUAL_SCALE=float(residual_scale),
                 MIXTURE=bool(mixture),
@@ -3584,6 +3603,8 @@ def _run_jtok_backward_triton(
             HAS_MASK=bool(valid_mask.numel()),
             SINGLE_HIDDEN_TILE=bool(single_hidden_tile),
             ROUTE_VJP_FACTOR=bool(route_vjp_factor),
+            GRAD_ROW_STRIDE=grad_out.stride(0),
+            GRAD_COL_STRIDE=grad_out.stride(1),
         )
         # Vectorizing the seed-coordinate reduction removes one tiny program
         # per coordinate.  It is safe for wide hidden rows too: the preceding
