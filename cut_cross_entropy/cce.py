@@ -574,7 +574,7 @@ def cce_linear_cross_entropy(
         if mile_group_mask is not None:
             group_mask = mile_group_mask.contiguous().flatten()
             if valids is not None:
-                group_mask = group_mask.index_select(0, valids.to(torch.long))
+                group_mask = group_mask.index_select(0, valids)
             mile_group_mask = group_mask
         e = e.flatten(0, -2)
         targets = targets.flatten()
@@ -609,4 +609,10 @@ def cce_linear_cross_entropy(
         mile_rule=mile_rule,
     )
 
-    return linear_cross_entropy_apply(e, c, bias, cce_params)
+    result = linear_cross_entropy_apply(e, c, bias, cce_params)
+    if mile_enabled:
+        # This call owns its parameter object. Autograd needs the normalized
+        # weights, never a second copy of compacted group membership.
+        cce_params.mile_group_mask = None
+        cce_params.mile_group_fraction = None
+    return result

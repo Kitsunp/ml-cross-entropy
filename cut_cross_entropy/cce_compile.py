@@ -115,7 +115,7 @@ def _prepare_mile_group_mask(
 ) -> torch.Tensor:
     """Align an input-position mask with CCE's compact valid-row domain."""
     aligned = group_mask.contiguous().flatten()
-    return aligned.index_select(0, valids.to(torch.long))
+    return aligned.index_select(0, valids)
 
 
 @torch.library.custom_op(
