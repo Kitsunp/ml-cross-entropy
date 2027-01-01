@@ -79,10 +79,11 @@ def compute_z_loss(
 
     Specifically it computes z_loss = mean(||lse||_2^2).
 
-    Providing the targets/shift/ignore index is used to mask out the loss for ignored tokens.
+    With targets, exclude the shifted positions equal to ``ignore_index``.
+    The masked mean returns differentiable zero when every target is ignored.
+    Map any other invalid class IDs to ``ignore_index`` before calling this
+    helper, which has no vocabulary-size argument.
     """
-
-    z_loss = lse.pow(2)
 
     if targets is not None:
         shift = int(shift)
@@ -90,12 +91,14 @@ def compute_z_loss(
             targets = targets[..., shift:]
 
         is_not_ignore_index = targets != ignore_index
-
-        z_loss = torch.where(is_not_ignore_index, z_loss, 0.0)
-
+        # Mask before squaring so a nonfinite ignored value cannot enter the VJP.
+        lse = torch.where(is_not_ignore_index, lse, 0.0)
         if reduction == "mean":
-            z_loss *= z_loss.numel() / is_not_ignore_index.count_nonzero().type_as(z_loss)
+            count = is_not_ignore_index.count_nonzero().clamp_min(1)
+            values = lse.float() if lse.dtype in (torch.float16, torch.bfloat16) else lse
+            return (values.square().sum() / count).to(lse.dtype)
 
+    z_loss = lse.pow(2)
     if reduction == "mean":
         z_loss = z_loss.mean()
     elif reduction == "sum":

@@ -587,7 +587,9 @@ def _cce_backward_kernel(
             d_accum -= tl.where(matches, (target_weight * count)[:, None], 0.0)
 
     should_skip = False
-    if not (HAS_MILE and HAS_DLSE):
+    # A small CE derivative does not bound the independent p * dLSE term.
+    # In particular, p - one_hot(y) can vanish while p[y] is one.
+    if not HAS_DLSE:
         if (FILTER_E_GRAD and COMPUTE_DE) and (FILTER_C_GRAD and COMPUTE_DC):
             if _block_is_filtered(tl.abs(d_accum), filter_eps):
                 return

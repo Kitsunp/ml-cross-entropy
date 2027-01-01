@@ -260,16 +260,7 @@ class LinearCrossEntropyFunction(torch.autograd.Function):
                     mean_reduction=params.reduction == "mean",
                     group_mask=params.mile_group_mask,
                     min_ess_fraction=params.mile_min_ess_fraction,
-                    max_entropy=math.log(
-                        c.size(0)
-                        * (
-                            1
-                            if params.vocab_parallel_options is None
-                            else torch.distributed.get_world_size(
-                                params.vocab_parallel_options.group
-                            )
-                        )
-                    ),
+                    max_entropy=math.log(c.size(0) if vp_opts is None else vp_opts.vocab_size),
                 )
             else:
                 token_loss = nll
@@ -530,10 +521,8 @@ def cce_linear_cross_entropy(
             mile_group_fraction = mile_group_fraction.to(torch.float32).contiguous().flatten()
     else:
         batch_shape = targets.size()
-        global_vocab_size = c.size(0) * (
-            1
-            if vocab_parallel_options is None
-            else torch.distributed.get_world_size(vocab_parallel_options.group)
+        global_vocab_size = (
+            c.size(0) if vocab_parallel_options is None else vocab_parallel_options.vocab_size
         )
         valids = _build_flat_valids(targets, ignore_index, shift, global_vocab_size)
         if mile_group_mask is not None:

@@ -387,10 +387,10 @@ must reset optimizer and scheduler state as described by the paper.
 
 ### Vocabulary Parallelism
 
-We also support computing linear cross-entropy loss for classifier weights sharded
-along the vocabulary dimensions. To use this, provided a `VocabParallelOptions` instance
-to `linear_cross_entropy`. This takes 3 parameters, the `start` and `stop` indices of this rank's
-shard, and the `torch.distributed.ProcessGroup` for this rank's vocab parallel group.
+For classifier weights sharded across the vocabulary, pass `VocabParallelOptions`
+to `linear_cross_entropy`. Use `from_vocab` for contiguous balanced ranges, including
+an uneven final partition. For unequal manual ranges, supply the same
+`global_vocab_size` on **every** rank. Omitting it declares equal-width shards.
 
 
 
@@ -412,7 +412,9 @@ embeddings = model.compute_embedding(inputs)
 vp_classifier = model.get_classifier_weights()
 
 vp_start, vp_stop = model.get_classifier_range()
-vp_opts = VocabParallelOptions(vp_start, vp_stop, group=vp_group)
+vp_opts = VocabParallelOptions(
+    vp_start, vp_stop, group=vp_group, global_vocab_size=model.vocab_size
+)
 
 # alternatively, there is an option to create this
 # by linearly dividing the vocab across ranks

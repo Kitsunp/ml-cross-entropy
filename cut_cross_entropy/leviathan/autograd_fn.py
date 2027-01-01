@@ -40,6 +40,11 @@ except ImportError:  # pragma: no cover
     from runtime_policy import compact_spline_requested
 
 _BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Standalone kernel layouts may need their parent for legacy imports. In the
+# installed package this directory would shadow Hugging Face's transformers
+# with our own cut_cross_entropy/transformers adapters.
+if __package__ != "cut_cross_entropy.leviathan" and _BASE not in sys.path:
+    sys.path.insert(0, _BASE)
 
 
 def _load_forward_impl():
@@ -52,8 +57,6 @@ def _load_forward_impl():
     forward/forward_impl.py while the package had the raw launch — fixed
     by preferring the package module, 2026-08-07).
     """
-    if _BASE not in sys.path:
-        sys.path.insert(0, _BASE)
     import importlib
 
     try:
@@ -73,8 +76,6 @@ def _load_forward_impl():
 
 def _load_triton_backward():
     """backward_kernels.leviathan_backward_triton si existe; si no, None."""
-    if _BASE not in sys.path:
-        sys.path.insert(0, _BASE)
     try:
         from .backward_kernels import leviathan_backward_triton  # type: ignore
     except ImportError:

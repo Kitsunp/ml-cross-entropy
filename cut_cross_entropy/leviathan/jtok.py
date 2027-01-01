@@ -363,7 +363,7 @@ def _jtok_wrap_kernel(kernel):
 def _flatten_inputs(
     delta_m: torch.Tensor,
     z_tilde: torch.Tensor,
-    hidden_size: int,
+    spline_coeff: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor, tuple[int, ...]]:
     if delta_m.ndim < 2 or z_tilde.ndim < 2:
         raise ValueError("delta_m and z_tilde must have at least two dimensions")
@@ -372,15 +372,19 @@ def _flatten_inputs(
             "delta_m and z_tilde must share all leading dimensions; got "
             f"{tuple(delta_m.shape)} and {tuple(z_tilde.shape)}"
         )
-    if delta_m.shape[-1] != hidden_size:
+    if spline_coeff.ndim != 4:
+        raise ValueError("spline_coeff must have shape [experts, modes, d_seed, knots]")
+    # Torch may broadcast a singleton seed. Native rows use the coefficient
+    # table's d_seed as their stride, so both paths require an exact match.
+    if z_tilde.shape[-1] != spline_coeff.shape[2]:
         raise ValueError(
-            f"delta_m last dimension must be {hidden_size}, got {delta_m.shape[-1]}"
+            f"z_tilde last dimension must be {spline_coeff.shape[2]}, got {z_tilde.shape[-1]}"
         )
     orig_shape = tuple(delta_m.shape)
     # A contiguous copy is explicit and differentiable.  The CUDA kernel has
     # a simple layout contract; callers can still pass transposed/sliced
     # tensors without silently taking a different numerical path.
-    delta_flat = delta_m.reshape(-1, hidden_size).contiguous()
+    delta_flat = delta_m.reshape(-1, delta_m.shape[-1]).contiguous()
     z_flat = z_tilde.reshape(-1, z_tilde.shape[-1]).contiguous()
     return delta_flat, z_flat, orig_shape
 
@@ -558,7 +562,7 @@ def jtok_reference(
     if scaler.ndim != 1 or scaler.numel() != delta_m.shape[-1]:
         raise ValueError("scaler must be a vector with delta_m.shape[-1] elements")
 
-    dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, delta_m.shape[-1])
+    dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, spline_coeff)
     mask = _valid_mask(valid_mask, dm.shape[0], dm.device)
     basis = _basis(z, knot_grid)
     modes = _product_modes(basis, spline_coeff)[..., 0, :]
@@ -644,7 +648,7 @@ def jtokm_reference(
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Reference JTok-M output and compact routing statistics."""
     del router_weight  # routing is performed by jtokm_apply before this call
-    dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, delta_m.shape[-1])
+    dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, spline_coeff)
     mask = _valid_mask(valid_mask, dm.shape[0], dm.device)
     if expert_idx is None or selected_weights is None:
         raise ValueError("jtokm_reference requires explicit expert_idx and weights")
@@ -731,7 +735,10 @@ def jtokm_routing_stats(
         "active_experts": active_experts.detach(),
         "max_load": f_i.max().detach() if f_i.numel() else f_i.new_zeros(()),
         "min_load": f_i.min().detach() if f_i.numel() else f_i.new_zeros(()),
-        "invalid_fraction": (1.0 - mask.float().mean()).clamp(0.0, 1.0).detach(),
+        # Reuse the detached count. An empty batch has no invalid rows.
+        "invalid_fraction": (
+            (1.0 - valid_tokens / n_tokens).clamp(0.0, 1.0) if n_tokens else valid_tokens
+        ),
     }
 
 
@@ -774,6 +781,8 @@ def _check_common_kernel_inputs(
     if spline_coeff.ndim != 4:
         raise ValueError("spline_coeff must have shape [experts, modes, d_seed, knots]")
     experts, modes, d_seed, knots = map(int, spline_coeff.shape)
+    if z.shape != (delta.shape[0], d_seed):
+        raise ValueError(f"z_tilde must have shape [{delta.shape[0]}, {d_seed}]")
     if spline_out.shape != (experts, modes, delta.shape[-1]):
         raise ValueError(
             "spline_out must have shape "
@@ -4327,9 +4336,9 @@ def jtok_apply(
     return_dynamics_checkpoints: bool = False,
 ) -> torch.Tensor | tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
     """Apply JTok using the explicit Torch or strict Triton backend."""
-    if spline_coeff.shape[0] != 1:
+    if spline_coeff.ndim != 4 or spline_coeff.shape[0] != 1:
         raise ValueError("plain JTok requires exactly one expert")
-    dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, delta_m.shape[-1])
+    dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, spline_coeff)
     coeff = spline_coeff.contiguous()
     out_weight = spline_out.contiguous()
     residual = residual_out.contiguous()
@@ -4395,7 +4404,7 @@ def jtokm_apply(
     return_dynamics_checkpoints: bool = False,
 ) -> tuple[torch.Tensor, Optional[dict[str, torch.Tensor | tuple[torch.Tensor, torch.Tensor, torch.Tensor]]]]:
     """Apply JTok-M and optionally return compact balance diagnostics."""
-    dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, delta_m.shape[-1])
+    dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, spline_coeff)
     h = _flatten_aux_input(
         router_state,
         tuple(delta_m.shape[:-1]),
