@@ -1,6 +1,7 @@
 """Matched MiLe measurements. Run from the checkout under test with PYTHONPATH=.
 
-The same file can probe an older worktree. Only --ess requires the new API.
+The same file can probe an older worktree using CE or entropy MiLe.
+Use --rule f2 or --rule r2 on a checkout with residual weighting.
 Uses generated tensors, no downloads, no hidden profiler output or training data.
 """
 
@@ -9,6 +10,7 @@ from __future__ import annotations
 import argparse
 import gc
 import hashlib
+import inspect
 import json
 import statistics
 import subprocess
@@ -24,10 +26,11 @@ from cut_cross_entropy.cce_mile import cce_mile_forward_kernel
 from cut_cross_entropy.cce_patch import patch_loss_forward
 
 
-def _source():
+def _source(*, gpu=True):
     root = Path.cwd().resolve()
     package = Path(cce.__file__).resolve().parent
-    if package != root / "cut_cross_entropy":
+    entry = Path(inspect.getfile(cce.linear_cross_entropy)).resolve()
+    if package != root / "cut_cross_entropy" or entry.parent != package:
         raise RuntimeError("Expected to import the checkout under test. Set PYTHONPATH=.")
     digest = hashlib.sha256()
     for name in (
@@ -40,11 +43,20 @@ def _source():
         "mile",
     ):
         digest.update((package / f"{name}.py").read_bytes().replace(b"\r\n", b"\n"))
+    # Keep the historical digest comparable and include the other measured
+    # operators in a second digest, including uncommitted kernel changes.
+    operator = digest.copy()
+    for name in ("cce_backward", "cce_lse_forward_split", "cce_utils", "mu_loss", "utils"):
+        path = package / f"{name}.py"
+        if path.is_file():
+            operator.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return {
         "head": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "module": str(Path(cce.__file__).resolve().relative_to(root)),
         "source_sha256": digest.hexdigest(),
-        "gpu": torch.cuda.get_device_name(),
+        "operator_sha256": operator.hexdigest(),
+        "residual_api": "mile_rule" in inspect.signature(cce.linear_cross_entropy).parameters,
+        "gpu": torch.cuda.get_device_name() if gpu else None,
         "cuda": torch.version.cuda,
         "torch": str(torch.__version__),
         "triton": triton.__version__,
@@ -93,11 +105,42 @@ def probes():
     return checks
 
 
-def _head(case, ess):
-    # Fixed-shape BF16 audit workload. Drop exactly 5,394 shifted targets.
+def _flags(case, ess, rule, impl, mu):
+    """Pass no new keywords for CE or M1 so the older source remains executable."""
+    patch = case == "patch"
+    enabled = rule != "ce" if rule else case not in ("ce", "head")
+    flags = dict(
+        impl=impl,
+        shift=0 if patch else 1,
+        mu_loss_enabled=mu if mu is not None else enabled and rule is None,
+    )
+    if enabled:
+        flags.update(
+            mile_enabled=True,
+            mile_gamma=8.0 if case == "group8" else 2.0 if patch else 1.0,
+            patch_training_enabled=patch,
+        )
+        if rule in ("f2", "r2"):
+            if ess or patch or case == "group8":
+                raise ValueError("Residual rules require ordinary token CE, gamma=1 and ESS=0.")
+            flags["mile_rule"] = "target_residual" if rule == "f2" else "confidence_residual"
+        if ess and case in ("group", "group8", "train"):
+            flags["mile_min_ess_fraction"] = ess
+    return flags
+
+
+def _mask_targets(y, valid):
+    """Distribute the ignored prefix across sequences without dropping input positions."""
+    b, t = y.shape
+    width, rest = divmod(b * (t - 1) - valid, b)
+    y[:, 1 : width + 1] = -100
+    y[:rest, width + 1] = -100
+
+
+def _head(case, flags, shape, valid):
     patch = case == "patch"
     reference = case == "reference"
-    b, t, d, v = (4, 256, 128, 8192) if reference else (64, 512, 512, 64402)
+    b, t, d, v = shape
     dt = torch.float32 if reference else torch.bfloat16
     e = (torch.randn(b, t, d, device="cuda", dtype=dt) / d**0.5).requires_grad_()
     c = torch.randn(v, d, device="cuda", dtype=dt, requires_grad=True)
@@ -107,21 +150,10 @@ def _head(case, ess):
         e = e.detach()[:, ::4].contiguous().requires_grad_()
         y = y.view(b, t // 4, 4)
     elif not reference:
-        y[:, 1:85] = -100
-        y[:18, 85] = -100
-        assert int((y[:, 1:] >= 0).sum()) == 27310
-    flags = dict(impl="cce_kahan_full_c", shift=0 if patch else 1)
-    if case != "ce":
-        flags.update(
-            mile_enabled=True,
-            mile_gamma=8.0 if case == "group8" else 2.0 if patch else 1.0,
-            mu_loss_enabled=True,
-            patch_training_enabled=patch,
-        )
-    if case in ("group", "group8"):
-        flags["mile_group_mask"] = groups
-        if ess:
-            flags["mile_min_ess_fraction"] = ess
+        _mask_targets(y, valid)
+        assert int((y[:, 1:] >= 0).sum()) == valid
+    if case in ("group", "group8") and flags.get("mile_enabled"):
+        flags = dict(flags, mile_group_mask=groups)
 
     def reset():
         e.grad = c.grad = None
@@ -138,7 +170,7 @@ def _head(case, ess):
     return step, reset
 
 
-def _train(ess):
+def _train(flags):
     # Two causal Transformer blocks, learned positions and a separate classifier.
     # Each generated batch is reused across worktrees with the same seed.
     b, t, d, v = 16, 256, 256, 16384
@@ -161,9 +193,7 @@ def _train(ess):
     inputs = labels.masked_fill(mask, v - 1)
     positions = torch.arange(t, device="cuda")
     causal = torch.ones(t, t, device="cuda", dtype=torch.bool).triu(1)
-    flags = dict(impl="cce_kahan_full_c", shift=1, mile_enabled=True, mu_loss_enabled=True)
-    if ess:
-        flags["mile_min_ess_fraction"] = ess
+    use_groups = flags.get("mile_enabled", False)
     index = 0
 
     def reset():
@@ -179,7 +209,11 @@ def _train(ess):
             for layer in encoder:
                 x = layer(x, src_mask=causal, is_causal=True)
             loss = cce.linear_cross_entropy(
-                norm(x), classifier.weight, labels[i], mile_group_mask=mask[i], **flags
+                norm(x),
+                classifier.weight,
+                labels[i],
+                mile_group_mask=mask[i] if use_groups else None,
+                **flags,
             )
         loss.backward()
         opt.step()
@@ -188,9 +222,34 @@ def _train(ess):
     return step, reset
 
 
-def measure(case, warmup, steps, ess):
-    torch.manual_seed(2027)
-    step, reset = _train(ess) if case == "train" else _head(case, ess)
+def measure(
+    case,
+    warmup,
+    steps,
+    ess,
+    *,
+    rule=None,
+    impl="cce_kahan_full_c",
+    mu=None,
+    shape=None,
+    valid=None,
+    seed=2027,
+):
+    torch.manual_seed(seed)
+    flags = _flags(case, ess, rule, impl, mu)
+    if case == "train":
+        shape, valid = (16, 256, 256, 16384), 16 * 255
+        step, reset = _train(flags)
+    else:
+        if case == "reference":
+            shape, valid = (4, 256, 128, 8192), 4 * 255
+        elif case == "patch":
+            shape, valid = (64, 512, 512, 64402), 64 * 512
+        elif shape is None and valid is None:
+            valid = 27310
+        shape = shape or (64, 512, 512, 64402)
+        valid = valid if valid is not None else shape[0] * (shape[1] - 1)
+        step, reset = _head(case, flags, shape, valid)
     for _ in range(warmup):
         step()
     reset()
@@ -214,6 +273,14 @@ def measure(case, warmup, steps, ess):
     host = (time.perf_counter() - start) * 1000 / steps
     elapsed = [a.elapsed_time(b) for a, b in events]
     return {
+        "settings": {
+            "seed": seed,
+            "shape": shape,
+            "valid_targets": valid,
+            "rule": rule,
+            "grouped": case in ("group", "group8", "train") and flags.get("mile_enabled", False),
+            "flags": flags if case != "reference" else {"impl": "linear_mile_loss", "shift": 1},
+        },
         "base_B": base,
         "peak_B": peak,
         "extra_B": peak - base,
@@ -226,18 +293,17 @@ def measure(case, warmup, steps, ess):
 
 
 def main():
+    if __package__:
+        from .compare_mile_population import _study_options
+    else:
+        from compare_mile_population import _study_options
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--steps", type=int, default=24)
     parser.add_argument("--warmup", type=int, default=6)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--ess", type=float, default=0.0, help="Only group, group8 and train")
-    parser.add_argument(
-        "--cases",
-        nargs="+",
-        default=["ce", "mile_mu", "group", "group8", "patch", "reference", "train"],
-        choices=["ce", "mile_mu", "group", "group8", "patch", "reference", "train"],
-    )
-    args = parser.parse_args()
+    args = _study_options(parser, paired=False)
     if args.steps < 1 or args.warmup < 1 or not 0 <= args.ess <= 1:
         parser.error("Use positive counts and an ESS fraction in [0, 1].")
     report = dict(
@@ -251,7 +317,18 @@ def main():
     for case in args.cases:
         gc.collect()
         torch.cuda.empty_cache()
-        row = measure(case, args.warmup, args.steps, args.ess)
+        row = measure(
+            case,
+            args.warmup,
+            args.steps,
+            args.ess,
+            rule=args.rule,
+            impl=args.impl,
+            mu=args.mu,
+            shape=args.shape,
+            valid=args.valid,
+            seed=args.seed,
+        )
         report["cases"][case] = row
         print(case, round(row["median_ms"], 4), row["extra_B"], row["loss_end"], flush=True)
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
