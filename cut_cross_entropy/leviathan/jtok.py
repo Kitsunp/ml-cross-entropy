@@ -461,6 +461,7 @@ def _basis(z_flat: torch.Tensor, knot_grid: torch.Tensor) -> torch.Tensor:
 def _product_modes(
     basis: torch.Tensor,
     spline_coeff: torch.Tensor,
+    valid: Optional[torch.Tensor] = None,
 ) -> torch.Tensor:
     """Evaluate one or more expert surfaces in FP32.
 
@@ -472,6 +473,9 @@ def _product_modes(
     """
     phi = torch.einsum("ndg,emdg->nemd", basis, spline_coeff.float())
     log_mag = torch.log(phi.abs() + _PRODUCT_LOG_EPS).sum(dim=-1)
+    if valid is not None:
+        # Zeroing the product after exp still leaves 0 * inf in its VJP.
+        log_mag = log_mag.masked_fill(~valid[:, None, None], -torch.inf)
     negative = (phi < 0).to(torch.int32).sum(dim=-1)
     sign = 1.0 - 2.0 * (negative.remainder(2)).float()
     return sign * torch.exp(log_mag)
@@ -506,6 +510,7 @@ def _all_surfaces_reference(
     residual_out: torch.Tensor,
     target_dtype: torch.dtype,
     knot_grid: torch.Tensor,
+    valid: Optional[torch.Tensor] = None,
 ) -> torch.Tensor:
     """Evaluate every expert surface for the Torch/``torch.compile`` oracle.
 
@@ -514,8 +519,10 @@ def _all_surfaces_reference(
     surface math, while only the external path avoids retaining the dense
     ``[tokens, experts, hidden]`` result.
     """
+    if valid is not None:
+        z_flat = z_flat.masked_fill(~valid[:, None], 0.0)
     basis = _basis(z_flat, knot_grid)
-    modes = _product_modes(basis, spline_coeff)
+    modes = _product_modes(basis, spline_coeff, valid)
     return _project_surfaces(
         z_flat,
         modes,
@@ -568,19 +575,13 @@ def jtok_reference(
 
     dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, spline_coeff)
     mask = _valid_mask(valid_mask, dm.shape[0], dm.device)
-    basis = _basis(z, knot_grid)
-    modes = _product_modes(basis, spline_coeff)[..., 0, :]
-    surfaces = _project_surfaces(
-        z,
-        modes.unsqueeze(1),
-        spline_out,
-        residual_out,
-        dm.dtype,
+    surfaces = _all_surfaces_reference(
+        z, spline_coeff, spline_out, residual_out, dm.dtype, knot_grid,
+        mask if valid_mask is not None else None,
     )[:, 0, :]
     direction = _normalization_terms(surfaces, norm_eps)[0].to(dm.dtype)
     gate = 1.0 + scaler.to(dm.dtype) * direction
-    output = dm * gate
-    output = torch.where(mask.unsqueeze(-1), output, dm)
+    output = dm * torch.where(mask.unsqueeze(-1), gate, 1.0)
     return output.reshape(orig_shape)
 
 
@@ -658,10 +659,15 @@ def jtokm_reference(
         raise ValueError("jtokm_reference requires explicit expert_idx and weights")
     if expert_idx.shape[0] != dm.shape[0] or expert_idx.shape[1] != int(top_k):
         raise ValueError("expert_idx has an incompatible token/top-k shape")
+    gather_routes = expert_idx
+    if valid_mask is not None:
+        gather_routes = expert_idx.masked_fill(~mask[:, None], 0)
+        selected_weights = selected_weights.masked_fill(~mask[:, None], 0.0)
     surfaces = _all_surfaces_reference(
-        z, spline_coeff, spline_out, residual_out, dm.dtype, knot_grid
+        z, spline_coeff, spline_out, residual_out, dm.dtype, knot_grid,
+        mask if valid_mask is not None else None,
     )
-    gather_idx = expert_idx.unsqueeze(-1).expand(
+    gather_idx = gather_routes.unsqueeze(-1).expand(
         dm.shape[0], int(top_k), dm.shape[-1]
     )
     mixed = (selected_weights.to(dm.dtype).unsqueeze(-1) * surfaces.gather(1, gather_idx)).sum(
@@ -688,10 +694,25 @@ def jtokm_routing_stats(
     """Return JTok-M's differentiable balance terms and detached diagnostics."""
     if logits.ndim != 2 or expert_idx.ndim != 2:
         raise ValueError("logits and expert_idx must be two-dimensional")
-    n_tokens, n_experts = logits.shape
+    n_tokens = logits.shape[0]
     if expert_idx.shape[0] != n_tokens:
         raise ValueError("logits and expert_idx must have the same token count")
     mask = _valid_mask(valid_mask, n_tokens, logits.device)
+    if valid_mask is not None:
+        # Multiplying a NaN sigmoid by a zero mask poisons both sums and VJPs.
+        logits = logits.masked_fill(~mask[:, None], 0.0)
+        expert_idx = expert_idx.masked_fill(~mask[:, None], 0)
+    return _jtokm_routing_stats_from_topk(logits, expert_idx, mask, norm_eps)
+
+
+def _jtokm_routing_stats_from_topk(
+    logits: torch.Tensor,
+    expert_idx: torch.Tensor,
+    mask: torch.Tensor,
+    norm_eps: float,
+) -> dict[str, torch.Tensor]:
+    """Reduce finite padded logits and in-range indices from the internal router."""
+    n_tokens, n_experts = logits.shape
     probabilities = torch.sigmoid(logits.float())
     probabilities = probabilities / probabilities.sum(dim=-1, keepdim=True).clamp_min(
         float(norm_eps)
@@ -1175,6 +1196,7 @@ if _TRITON_AVAILABLE:
         residual_out_ptr,
         expert_idx_ptr,
         selected_weights_ptr,
+        valid_ptr,
         surface_ptr,
         N,
         D_SEED: tl.constexpr,
@@ -1189,6 +1211,10 @@ if _TRITON_AVAILABLE:
         cols = pid_col * BLOCK_N + tl.arange(0, BLOCK_N)
         row_mask = pid_row < N
         col_mask = cols < HIDDEN
+        if HAS_MASK:
+            row_valid = tl.load(valid_ptr + pid_row, mask=row_mask, other=0).to(tl.int1)
+        else:
+            row_valid = row_mask
         mixed = tl.zeros((BLOCK_N,), dtype=tl.float32)
         for slot in tl.range(0, TOP_K):
             expert = tl.load(expert_idx_ptr + pid_row * TOP_K + slot, mask=row_mask, other=0).to(tl.int32)
@@ -1208,7 +1234,7 @@ if _TRITON_AVAILABLE:
                 values += mode_value * out_weight
             residual = tl.zeros((BLOCK_N,), dtype=tl.float32)
             for d in tl.range(0, D_SEED):
-                z_value = tl.load(z_ptr + pid_row * D_SEED + d, mask=row_mask, other=0.0).to(tl.float32)
+                z_value = tl.load(z_ptr + pid_row * D_SEED + d, mask=row_valid, other=0.0).to(tl.float32)
                 residual_weight = tl.load(
                     residual_out_ptr + (expert * D_SEED + d) * HIDDEN + cols,
                     mask=row_mask & col_mask,
@@ -1613,6 +1639,14 @@ if _TRITON_AVAILABLE:
         safe_cols = tl.minimum(cols, HIDDEN - 1)
         if HAS_MASK:
             row_valid = tl.load(valid_ptr + row, mask=row_mask, other=0).to(tl.int1)
+            # The invalid branch is the identity. Do not evaluate a product
+            # that can overflow and then enter a shared atomic as 0 * inf.
+            if row_valid == 0:
+                upstream = tl.load(grad_out_ptr + row * HIDDEN + cols, mask=active_mask, other=0.0)
+                tl.store(grad_delta_ptr + row * HIDDEN + cols, upstream, mask=active_mask)
+                for slot in tl.static_range(0, TOP_K):
+                    tl.store(grad_weights_ptr + row * TOP_K + slot, 0.0, mask=row_mask)
+                return
         else:
             row_valid = row_mask
 
@@ -2511,7 +2545,7 @@ if _TRITON_AVAILABLE:
             for d in tl.range(0, D_SEED):
                 z_value = tl.load(
                     z_ptr + row * D_SEED + d,
-                    mask=row_mask,
+                    mask=row_valid,
                     other=0.0,
                 ).to(tl.float32)
                 residual_weight = tl.load(
@@ -2596,7 +2630,7 @@ if _TRITON_AVAILABLE:
         ).to(tl.int32)
         x = tl.load(
             z_ptr + safe_row * D_SEED + d,
-            mask=row_mask,
+            mask=row_valid,
             other=0.0,
         ).to(tl.float32)
         knot_offsets = tl.arange(0, KNOT_PAD)
@@ -2778,7 +2812,7 @@ if _TRITON_AVAILABLE:
         ).to(tl.int32)
         x = tl.load(
             z_ptr + safe_row * D_SEED + d,
-            mask=row_mask & d_mask,
+            mask=row_valid & d_mask,
             other=0.0,
         ).to(tl.float32)
         knot_offsets = tl.arange(0, KNOT_PAD)
@@ -2906,6 +2940,7 @@ if _TRITON_AVAILABLE:
             "NUM_EXPERTS",
             "NUM_MODES",
             "TOP_K",
+            "HAS_MASK",
         ],
         reset_to_zero=["grad_spline_out_ptr", "grad_residual_out_ptr"],
     )
@@ -2916,6 +2951,7 @@ if _TRITON_AVAILABLE:
         modes_ptr,
         expert_idx_ptr,
         selected_weights_ptr,
+        valid_ptr,
         grad_spline_out_ptr,
         grad_residual_out_ptr,
         N,
@@ -2924,6 +2960,7 @@ if _TRITON_AVAILABLE:
         NUM_EXPERTS: tl.constexpr,
         NUM_MODES: tl.constexpr,
         TOP_K: tl.constexpr,
+        HAS_MASK: tl.constexpr,
         BLOCK_M: tl.constexpr,
         BLOCK_H: tl.constexpr,
     ):
@@ -2949,6 +2986,8 @@ if _TRITON_AVAILABLE:
         rows = row_block * BLOCK_M + tl.arange(0, BLOCK_M)
         cols = hidden_block * BLOCK_H + tl.arange(0, BLOCK_H)
         row_mask = rows < N
+        if HAS_MASK:
+            row_mask = row_mask & tl.load(valid_ptr + rows, mask=row_mask, other=0).to(tl.int1)
         col_mask = cols < HIDDEN
         matrix_mask = row_mask[:, None] & col_mask[None, :]
         grad_surface = tl.load(
@@ -3216,6 +3255,7 @@ def _run_jtok_triton(
         residual_out,
         expert_idx,
         selected_weights,
+        valid_mask,
         surface,
         n_tokens,
         D_SEED=d_seed,
@@ -3472,6 +3512,7 @@ def _run_jtok_backward_triton(
             residual_out,
             expert_idx,
             selected_weights,
+            valid_mask,
             surface,
             n_tokens,
             D_SEED=d_seed,
@@ -3638,6 +3679,7 @@ def _run_jtok_backward_triton(
                 D_SEED=d_seed, NUM_MODES=modes, HIDDEN=hidden, TOP_K=top_k,
                 SPLITS=projection_plan.splits, BLOCK_F=projection_plan.block_f,
                 BLOCK_H=projection_plan.block_h, BLOCK_N=projection_plan.block_n,
+                valid_ptr=valid_mask, HAS_MASK=bool(valid_mask.numel()),
                 num_warps=4, num_stages=1,
             )
             _jtok_wrap_kernel(_jtok_projection_split_reduce_kernel)[
@@ -3654,6 +3696,7 @@ def _run_jtok_backward_triton(
                 modes_buffer,
                 expert_idx,
                 selected_weights,
+                valid_mask,
                 grad_spline_out_accum,
                 grad_residual_out_accum,
                 n_tokens,
@@ -3662,6 +3705,7 @@ def _run_jtok_backward_triton(
                 NUM_EXPERTS=experts,
                 NUM_MODES=modes,
                 TOP_K=top_k,
+                HAS_MASK=bool(valid_mask.numel()),
             )
     mark_warmup_incomplete_once(
         "jtok.mixture.backward" if mixture else "jtok.backward",
@@ -3739,6 +3783,13 @@ def _run_jtok_backward_formula(
     residual_f = residual_out.float()
     scaler_f = scaler.float()
     weights_f = selected_weights.float()
+    if valid_mask.numel():
+        inactive = ~valid[:, None]
+        grad_out_f = grad_out_f.masked_fill(inactive, 0.0)
+        delta_f = delta_f.masked_fill(inactive, 0.0)
+        z_f = z_f.masked_fill(inactive, 0.0)
+        expert_idx = expert_idx.masked_fill(inactive, 0)
+        weights_f = weights_f.masked_fill(inactive, 0.0)
 
     # ``one_hot`` is only [tokens, top_k, experts].  It avoids gathering a
     # [tokens, top_k, modes, hidden] projection and lets Inductor lower the
@@ -3761,6 +3812,8 @@ def _run_jtok_backward_formula(
     basis = raw_basis / safe_sum
     phi = torch.einsum("ndg,nkmdg->nkmd", basis, coeff_f[expert_idx])
     log_mag = torch.log(phi.abs() + _PRODUCT_LOG_EPS).sum(dim=-1)
+    if valid_mask.numel():
+        log_mag = log_mag.masked_fill(~valid[:, None, None], -torch.inf)
     negative = (phi < 0).to(torch.int32).sum(dim=-1)
     mode_sign = 1.0 - 2.0 * negative.remainder(2).float()
     modes_value = mode_sign * torch.exp(log_mag)
@@ -3811,16 +3864,16 @@ def _run_jtok_backward_formula(
     grad_residual_out = torch.einsum(
         "nke,nkh,nd->edh", one_hot, grad_value, z_f
     )
-    grad_weights = (grad_surface * selected_values).sum(dim=-1)
+    grad_weights = (grad_surface.unsqueeze(1) * selected_values).sum(dim=-1)
     grad_mode = torch.einsum(
         "nkh,emh,nke->nkm", grad_value, out_f, one_hot
     )
     grad_z_residual = torch.einsum(
         "nkh,edh,nke->nd", grad_value, residual_f, one_hot
     )
+    # One product per [token, route, mode] multiplies every seed coordinate.
     grad_phi = (
-        grad_mode
-        * modes_value
+        (grad_mode * modes_value).unsqueeze(-1)
         * torch.where(phi < 0.0, -1.0, 1.0)
         / (phi.abs() + _PRODUCT_LOG_EPS)
     )
@@ -3830,9 +3883,9 @@ def _run_jtok_backward_formula(
     grad_basis = torch.einsum(
         "nkmd,nke,emdg->ndg", grad_phi, one_hot, coeff_f
     )
-    grad_raw_basis = (
-        grad_basis - basis * grad_basis.sum(dim=-1, keepdim=True)
-    ) / safe_sum
+    # B = b / sum(b). The VJP subtracts the same inner product from each knot.
+    projection = (grad_basis * basis).sum(dim=-1, keepdim=True)
+    grad_raw_basis = torch.where(raw_sum > _BASIS_EPS, (grad_basis - projection) / safe_sum, 0.0)
     sign_diff = torch.where(diff > 0.0, 1.0, torch.where(diff < 0.0, -1.0, 0.0))
     basis_derivative = torch.where(
         distance < 0.5,
@@ -3845,10 +3898,9 @@ def _run_jtok_backward_formula(
     )
     grad_z = grad_z_residual + (grad_raw_basis * basis_derivative).sum(dim=-1)
 
-    if mixture:
-        grad_delta = grad_delta_f
-    else:
-        grad_delta = torch.where(valid_f.bool(), grad_delta_f, grad_out_f)
+    grad_delta = (
+        torch.where(valid[:, None], grad_delta_f, grad_out) if valid_mask.numel() else grad_delta_f
+    )
     return (
         grad_delta.to(dtype),
         grad_z.to(z.dtype),
@@ -4394,6 +4446,53 @@ def jtok_apply(
     return output.reshape(orig_shape)
 
 
+class _MaskedRouterRMS(torch.autograd.Function):
+    """Retain only an inverse RMS per token in addition to the caller's tensors."""
+
+    generate_vmap_rule = True
+
+    @staticmethod
+    def forward(h: torch.Tensor, valid: torch.Tensor, eps: float):
+        inv = torch.rsqrt(h.float().square().mean(dim=-1, keepdim=True) + eps)
+        # Rows are independent until the router linear layer. Mask its input
+        # in place, including nonfinite padding, without changing h itself.
+        return (h * inv).masked_fill_(~valid[:, None], 0.0), inv
+
+    @staticmethod
+    def setup_context(ctx, inputs, output):
+        h, valid, ctx.eps = inputs
+        inv = output[1]
+        ctx.mark_non_differentiable(inv)
+        ctx.set_materialize_grads(False)
+        ctx.save_for_backward(h, inv, valid)
+
+    @staticmethod
+    def backward(ctx, grad, _grad_inv):
+        h, inv, valid = ctx.saved_tensors
+        if torch.is_grad_enabled():
+            # Rebuild the differentiable reduction only for higher derivatives.
+            h = h.masked_fill(~valid[:, None], 0.0)
+            grad = grad.masked_fill(~valid[:, None], 0.0)
+            inv = torch.rsqrt(h.float().square().mean(dim=-1, keepdim=True) + ctx.eps)
+        # Keep the original rounding of the direct and RMS branches before
+        # addition. Combining them in FP32 changes the BF16/FP16 gradient.
+        dot = (grad * h).sum(dim=-1, keepdim=True).float()
+        d_mean = (-0.5 * dot) * inv.pow(3)
+        direct = (grad * inv).to(h.dtype)
+        radial = (2.0 * h.float() * (d_mean / h.shape[-1])).to(h.dtype)
+        return direct.add_(radial).masked_fill_(~valid[:, None], 0.0), None, None
+
+
+def _router_rms(h: torch.Tensor, mask: torch.Tensor, eps: float) -> torch.Tensor:
+    if mask.numel():
+        # Dynamo cannot trace a Function with a custom jvp. Eager forward AD
+        # can use the ordinary differentiable expression on sanitized inputs.
+        if torch.compiler.is_compiling() or torch.autograd.forward_ad.unpack_dual(h).tangent is None:
+            return _MaskedRouterRMS.apply(h, mask, eps)[0]
+        h = h.masked_fill(~mask[:, None], 0.0)
+    return h * torch.rsqrt(h.float().square().mean(dim=-1, keepdim=True) + eps)
+
+
 def jtokm_apply(
     delta_m: torch.Tensor,
     z_tilde: torch.Tensor,
@@ -4443,7 +4542,7 @@ def jtokm_apply(
             f"got {tuple(router_weight.shape)}"
         )
     mask = _prepare_mask_for_kernel(valid_mask, dm.shape[0], dm.device)
-    h_norm = h * torch.rsqrt(h.float().square().mean(dim=-1, keepdim=True) + float(norm_eps))
+    h_norm = _router_rms(h, mask, float(norm_eps))
     logits = F.linear(h_norm.to(router_weight.dtype), router_weight)
     top_values, expert_idx = torch.topk(logits, int(top_k), dim=-1)
     selected_prob = torch.sigmoid(top_values.float())
@@ -4483,7 +4582,7 @@ def jtokm_apply(
         # the all-expert surface tensor.  The external Triton path below is
         # allowed to be lower-memory precisely because it avoids this tensor.
         all_surfaces = _all_surfaces_reference(
-            z, coeff, out_weight, residual, dm.dtype, grid
+            z, coeff, out_weight, residual, dm.dtype, grid, mask if mask.numel() else None
         )
         gather_idx = expert_idx.unsqueeze(-1).expand(
             dm.shape[0], int(top_k), dm.shape[-1]
@@ -4497,12 +4596,14 @@ def jtokm_apply(
             output,
             dm,
         )
+    # RMS already zeroed the excluded states, and topk produced in-range
+    # indices. Avoid copying both [N, E] and [N, K] to mask them again.
     stats = (
-        jtokm_routing_stats(
+        _jtokm_routing_stats_from_topk(
             logits,
             expert_idx,
-            mask if mask.numel() else None,
-            norm_eps=norm_eps,
+            mask if mask.numel() else torch.ones(dm.shape[0], device=dm.device, dtype=torch.bool),
+            norm_eps,
         )
         if compute_aux
         else None
