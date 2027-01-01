@@ -15,7 +15,7 @@ from pathlib import Path
 
 import torch
 from mile_text import B, ByteLM, D, T, V
-from mile_variants import BRIER, NATIVE, RECIPES, dense_loss, native_options, weights
+from mile_variants import CAUSAL, NATIVE, PROPER, RECIPES, dense_loss, native_options, weights
 
 import cut_cross_entropy as cce
 
@@ -45,7 +45,7 @@ def groups(train):
 def diagnostics(model, data, lookup, arm):
     """Evaluation only. Release each dense tile before scoring the next one."""
     model.eval()
-    has_weights = arm not in BRIER
+    has_weights = arm not in PROPER
     n = len(data) - 1
     full = n // T * T
     windows = list(data.unfold(0, T + 1, T).split(B)) if full else []
@@ -61,7 +61,12 @@ def diagnostics(model, data, lookup, arm):
         q = (-loss).exp()
         norm2 = (1 - 2 * q + p.square().sum(-1)).clamp_min(0)
         top = lp.argmax(1)
-        w = weights(arm, entropy, loss, V) if has_weights else torch.zeros_like(loss)
+        if arm in CAUSAL:
+            w = weights(arm, entropy, loss, V, window_size=window.size(1) - 1)
+        elif has_weights:
+            w = weights(arm, entropy, loss, V)
+        else:
+            w = torch.zeros_like(loss)
         blocks.append(
             torch.stack(
                 (
@@ -86,6 +91,7 @@ def diagnostics(model, data, lookup, arm):
         "n": n,
         "ce": col[0].item(),
         "entropy": col[1].item(),
+        # CU1 retains its raw scale. Keep the mean in ESS and use raw w² for the norm.
         "ess_fraction": float(col[2].square() / rows[:, 2].square().mean())
         if has_weights
         else None,

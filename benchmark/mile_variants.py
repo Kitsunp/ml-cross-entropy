@@ -1,4 +1,4 @@
-"""Detached scores used only by the byte-level research reference.
+"""Detached weights and proper scores for the byte-level research reference.
 
 The formula IDs in docs/research/formulations.md are stable. Register a new
 ID before changing a score. This file is never imported by the package.
@@ -20,6 +20,8 @@ ENTROPY = {
 RESIDUAL = {"F2": "target_residual", "R2": "confidence_residual"}
 NATIVE = (*ENTROPY, *RESIDUAL)
 BRIER = {"B01": 0.05, "B1": 0.5, "PB2": -1.0 / 3.0}
+CAUSAL = {"CA05": 0.5, "CR05": -0.5}
+PROPER = (*BRIER, "PC1")
 RECIPES = (
     *ENTROPY,
     "I05",
@@ -38,7 +40,9 @@ RECIPES = (
     "L2",
     "R4",
     "H1",
-    *BRIER,
+    *PROPER,
+    *CAUSAL,
+    "CU1",
 )
 
 
@@ -54,11 +58,32 @@ def native_options(name: str) -> dict:
 
 
 @torch.no_grad()
-def weights(name: str, entropy: torch.Tensor, nll: torch.Tensor, vocab: int):
-    """Reference for one nonempty population. Return weights with mean one."""
+def weights(
+    name: str,
+    entropy: torch.Tensor | None,
+    nll: torch.Tensor,
+    vocab: int,
+    window_size: int | None = None,
+):
+    """Detached weights for one population. Only CU1 keeps its raw mean."""
     if name == "CE":
         return torch.ones_like(nll)
+    if name in CAUSAL:
+        if type(window_size) is not int or window_size < 1 or nll.numel() % window_size:
+            raise ValueError("Causal weights require complete windows of positive window_size.")
+        if window_size <= 2 or vocab == 1:
+            return torch.ones_like(nll)
+        # Each eligible prediction transfers mass between its next two successors.
+        # Pad before differencing so no transfer can cross a model window.
+        eligible = nll.reshape(-1, window_size)[:, :-2]
+        signal = eligible / (eligible + math.log(vocab))
+        delta = torch.nn.functional.pad(signal, (2, 1)).diff(dim=-1)
+        return (1 + CAUSAL[name] * delta).reshape_as(nll)
+    if entropy is None:
+        raise ValueError(f"Missing entropy for {name!r}.")
     h = entropy.clamp(0.0, math.log(vocab))
+    if name == "CU1":
+        return 2 - h / math.log(vocab) if vocab > 1 else torch.ones_like(nll)
     if name in ENTROPY:
         gamma, floor = ENTROPY[name]
         score = (gamma * h.log1p()).softmax(dim=0) * h.numel()
@@ -105,6 +130,16 @@ def dense_loss(logits: torch.Tensor, targets: torch.Tensor, name: str):
         # Proper-score controls. The distribution-wide moment must stay live.
         brier = 1 - 2 * (-nll).exp() + lp.exp().square().sum(-1)
         return (nll + BRIER[name] * brier).mean()
+    if name == "PC1":
+        if lp.size(-1) == 1:
+            return nll.mean()
+        # Both entropy terms must participate in differentiation.
+        log_v = math.log(lp.size(-1))
+        entropy = -(lp.exp() * lp).sum(-1)
+        return ((2 - entropy / log_v) * nll + entropy.square() / (2 * log_v)).mean()
+    if name in CAUSAL:
+        w = weights(name, None, nll, lp.size(-1), window_size=logits.size(1))
+        return (nll * w).mean()
     with torch.no_grad():
         entropy = -(lp.exp() * lp).sum(-1)
         w = weights(name, entropy, nll, lp.size(-1))

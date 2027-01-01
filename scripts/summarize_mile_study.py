@@ -20,8 +20,10 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import fmean
 
-ARMS = set("CE M05 M1 M16 E16 I05 I1 C1 R1 R2 P1 Q1 Q2 S1 F05 F1 F2 D2 L2 R4 H1 A2".split())
-PROPER = {"PB2", "B01", "B1"}
+ARMS = set(
+    "CE M05 M1 M16 E16 I05 I1 C1 R1 R2 P1 Q1 Q2 S1 F05 F1 F2 D2 L2 R4 H1 A2 CA05 CR05 CU1".split()
+)
+PROPER = {"PB2", "B01", "B1", "PC1"}
 DESIGN = set(
     "protocol corpus train_bytes engine impl shape steps lr optimizer model precision arm seed".split()
 )
