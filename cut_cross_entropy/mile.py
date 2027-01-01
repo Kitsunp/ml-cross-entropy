@@ -14,6 +14,17 @@ import torch
 from cut_cross_entropy.constants import IGNORE_INDEX
 
 
+def _validate_residual_rule(
+    rule: str, enabled: bool, gamma: float, min_ess_fraction: float, patch: bool
+) -> None:
+    if rule not in ("target_residual", "confidence_residual"):
+        raise ValueError(f"Unknown mile_rule {rule!r}.")
+    if not enabled or patch:
+        raise ValueError("Residual mile_rule requires token-level CCE with mile_enabled=True.")
+    if gamma != 1.0 or min_ess_fraction != 0.0:
+        raise ValueError("Residual mile_rule requires mile_gamma=1 and mile_min_ess_fraction=0.")
+
+
 def _population_weights(
     log_base: torch.Tensor, members: torch.Tensor, gamma: float, min_ess_fraction: float
 ) -> torch.Tensor:
@@ -46,6 +57,7 @@ class _ChunkedMiLeFunction(torch.autograd.Function):
         group_mask: torch.Tensor | None,
         min_ess_fraction: float,
         mean_reduction: bool,
+        rule: str,
     ) -> torch.Tensor:
         e32 = e.float()
         c32 = c.float()
@@ -98,7 +110,14 @@ class _ChunkedMiLeFunction(torch.autograd.Function):
         if not token_count or gamma == 0.0:
             weight = torch.ones_like(nll)
         else:
-            log_base = entropy.log1p()
+            if rule == "entropy":
+                log_base = entropy.log1p()
+            else:
+                # This is the unscaled log posterior even under mean reduction.
+                residual = -torch.expm1((correct_logit - running_max) - log_sum)
+                if rule == "confidence_residual" and c.size(0) > 1:
+                    residual *= 1.0 - entropy / math.log(c.size(0))
+                log_base = torch.log1p(2.0 * residual)
             members = (
                 group_mask if group_mask is not None else torch.ones_like(targets, dtype=torch.bool)
             )
@@ -163,7 +182,7 @@ class _ChunkedMiLeFunction(torch.autograd.Function):
         grad_e = grad_e32.to(e.dtype) if grad_e32 is not None else None
         grad_c = grad_c32.to(c.dtype) if grad_c32 is not None else None
         grad_bias = grad_bias32.to(saved_bias.dtype) if grad_bias32 is not None else None
-        return grad_e, grad_c, None, grad_bias, None, None, None, None, None
+        return grad_e, grad_c, None, grad_bias, None, None, None, None, None, None
 
 
 def linear_mile_loss(
@@ -179,11 +198,13 @@ def linear_mile_loss(
     chunk_size: int = 1024,
     group_mask: torch.Tensor | None = None,
     min_ess_fraction: float = 0.0,
+    rule: str = "entropy",
 ) -> torch.Tensor:
     """Compute exact MiLe loss while bounding the materialized logit block.
 
-    The loss is normalized ``(1 + H(p)) ** gamma * cross_entropy``. Entropy
-    weights are always treated as stop-gradient quantities and normalized to
+    Default scores are ``(1 + H(p)) ** gamma``. Experimental ``target_residual``
+    scores are ``1 + 2 (1 - p_y)``. ``confidence_residual`` additionally multiplies
+    the residual by ``1 - H(p)/log(V)``. All scores are detached and normalized to
     mean one over the local valid targets in each population.
     Auxiliary statistics are O(tokens), while the temporary PyTorch logit
     block is O(tokens * chunk_size).
@@ -194,6 +215,8 @@ def linear_mile_loss(
     are excluded and an empty reduction returns differentiable zero. This
     reference excludes softcapping and vocabulary parallelism.
     """
+    if rule != "entropy":
+        _validate_residual_rule(rule, True, gamma, min_ess_fraction, False)
     if e.shape[:-1] != targets.shape:
         raise ValueError(
             f"Expected e.shape[:-1] == targets.shape, got {e.shape} and {targets.shape}."
@@ -246,6 +269,7 @@ def linear_mile_loss(
             group_mask.reshape(-1)[valid] if group_mask is not None else None,
             float(min_ess_fraction) if min_ess_fraction * targets.numel() > 1 else 0.0,
             reduction == "mean",
+            rule,
         )
 
     if reduction in {"mean", "sum"}:

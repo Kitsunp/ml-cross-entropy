@@ -10,15 +10,18 @@ import math
 
 import torch
 
-NATIVE = {
+ENTROPY = {
     "CE": (None, 0.0),
     "M05": (0.5, 0.0),
     "M1": (1.0, 0.0),
     "M16": (16.0, 0.0),
     "E16": (16.0, 0.8),
 }
+RESIDUAL = {"F2": "target_residual", "R2": "confidence_residual"}
+NATIVE = (*ENTROPY, *RESIDUAL)
+BRIER = {"B01": 0.05, "B1": 0.5, "PB2": -1.0 / 3.0}
 RECIPES = (
-    *NATIVE,
+    *ENTROPY,
     "I05",
     "I1",
     "C1",
@@ -35,11 +38,14 @@ RECIPES = (
     "L2",
     "R4",
     "H1",
+    *BRIER,
 )
 
 
 def native_options(name: str) -> dict:
-    gamma, floor = NATIVE[name]
+    if name in RESIDUAL:
+        return {"mile_enabled": True, "mile_rule": RESIDUAL[name]}
+    gamma, floor = ENTROPY[name]
     return {
         "mile_enabled": gamma is not None,
         "mile_gamma": 1.0 if gamma is None else gamma,
@@ -53,8 +59,8 @@ def weights(name: str, entropy: torch.Tensor, nll: torch.Tensor, vocab: int):
     if name == "CE":
         return torch.ones_like(nll)
     h = entropy.clamp(0.0, math.log(vocab))
-    if name in NATIVE:
-        gamma, floor = NATIVE[name]
+    if name in ENTROPY:
+        gamma, floor = ENTROPY[name]
         score = (gamma * h.log1p()).softmax(dim=0) * h.numel()
         if floor:
             budget = (1.0 - floor) / floor
@@ -95,6 +101,10 @@ def dense_loss(logits: torch.Tensor, targets: torch.Tensor, name: str):
     """Small-vocabulary screen only. Production must never use this dense path."""
     lp = logits.flatten(0, 1).float().log_softmax(-1)
     nll = -lp.gather(1, targets.reshape(-1, 1)).flatten()
+    if name in BRIER:
+        # Proper-score controls. The distribution-wide moment must stay live.
+        brier = 1 - 2 * (-nll).exp() + lp.exp().square().sum(-1)
+        return (nll + BRIER[name] * brier).mean()
     with torch.no_grad():
         entropy = -(lp.exp() * lp).sum(-1)
         w = weights(name, entropy, nll, lp.size(-1))

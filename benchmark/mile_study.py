@@ -14,8 +14,8 @@ import math
 from pathlib import Path
 
 import torch
-from mile_text import B, D, T, V, ByteLM
-from mile_variants import NATIVE, RECIPES, dense_loss, native_options, weights
+from mile_text import B, ByteLM, D, T, V
+from mile_variants import BRIER, NATIVE, RECIPES, dense_loss, native_options, weights
 
 import cut_cross_entropy as cce
 
@@ -45,6 +45,7 @@ def groups(train):
 def diagnostics(model, data, lookup, arm):
     """Evaluation only. Release each dense tile before scoring the next one."""
     model.eval()
+    has_weights = arm not in BRIER
     n = len(data) - 1
     full = n // T * T
     windows = list(data.unfold(0, T + 1, T).split(B)) if full else []
@@ -60,7 +61,7 @@ def diagnostics(model, data, lookup, arm):
         q = (-loss).exp()
         norm2 = (1 - 2 * q + p.square().sum(-1)).clamp_min(0)
         top = lp.argmax(1)
-        w = weights(arm, entropy, loss, V)
+        w = weights(arm, entropy, loss, V) if has_weights else torch.zeros_like(loss)
         blocks.append(
             torch.stack(
                 (
@@ -85,8 +86,10 @@ def diagnostics(model, data, lookup, arm):
         "n": n,
         "ce": col[0].item(),
         "entropy": col[1].item(),
-        "ess_fraction": float(col[2].square() / rows[:, 2].square().mean()),
-        "squared_logit_grad_ratio": float(col[3] / col[4]),
+        "ess_fraction": float(col[2].square() / rows[:, 2].square().mean())
+        if has_weights
+        else None,
+        "squared_logit_grad_ratio": float(col[3] / col[4]) if has_weights and col[4] > 0 else None,
         "accuracy": col[5].item(),
         "confidence": col[6].item(),
     }
@@ -98,7 +101,8 @@ def diagnostics(model, data, lookup, arm):
             if not len(subset):
                 parts.append([0, None, None])
             else:
-                parts.append([len(subset), float(subset[:, 0].mean()), float(subset[:, 2].mean())])
+                avg_weight = float(subset[:, 2].mean()) if has_weights else None
+                parts.append([len(subset), float(subset[:, 0].mean()), avg_weight])
         out[name] = parts
     model.train()
     return out
@@ -221,6 +225,8 @@ def main():
                     raise ValueError(
                         "The recorded trial differs. Use a separate directory to replicate."
                     )
+                if prior["env"]["source"] != info["source"]:
+                    print("Recorded by another revision. Retaining original source and scores.")
                 print("Recorded", arm, seed, key[:10], flush=True)
                 continue
             print("Running", arm, seed, key[:10], flush=True)

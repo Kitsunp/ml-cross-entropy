@@ -8,10 +8,11 @@ import torch.amp
 
 from cut_cross_entropy.cce_backward import cce_backward_kernel
 from cut_cross_entropy.cce_lse_forward import cce_lse_forward_kernel
-from cut_cross_entropy.cce_mile import cce_mile_forward_kernel
+from cut_cross_entropy.cce_mile import cce_mile_forward_kernel, cce_residual_forward_kernel
 from cut_cross_entropy.cce_patch import patch_loss_forward
 from cut_cross_entropy.constants import IGNORE_INDEX
 from cut_cross_entropy.doc import CCE_OPTS_DOC, LINEAR_CROSS_ENTROPY_DOC, add_doc_start
+from cut_cross_entropy.mile import _validate_residual_rule
 from cut_cross_entropy.mu_loss import mu_loss_forward_kernel
 from cut_cross_entropy.utils import (
     TensorInfo,
@@ -51,6 +52,7 @@ class CCEParams:
     mile_group_fraction: torch.Tensor | None = None
     return_topk: int = 0
     mile_min_ess_fraction: float = 0.0
+    mile_rule: str = "entropy"
 
 
 @torch.compiler.assume_constant_result
@@ -73,6 +75,7 @@ def _validate_cce_inputs(
     mile_group_mask: torch.Tensor | None = None,
     mile_group_fraction: torch.Tensor | None = None,
     mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> None:
     """Keep eager and compiler-boundary input validation identical."""
     if patch_training_enabled:
@@ -89,6 +92,10 @@ def _validate_cce_inputs(
     else:
         assert e.size()[0:-1] == targets.size()
     assert e.size(-1) == c.size(1)
+    if mile_rule != "entropy":
+        _validate_residual_rule(
+            mile_rule, mile_enabled, mile_gamma, mile_min_ess_fraction, patch_training_enabled
+        )
     if mile_enabled and (not math.isfinite(mile_gamma) or mile_gamma < 0):
         raise ValueError(f"mile_gamma must be finite and non-negative, got {mile_gamma}.")
     if mile_enabled and mile_gamma > torch.finfo(torch.float32).max:
@@ -199,7 +206,9 @@ class LinearCrossEntropyFunction(torch.autograd.Function):
             return_logit_avg=False,
             shift=params.shift,
             targets=targets,
-            return_mean_logit=params.mile_gamma is not None,
+            return_mean_logit=(
+                params.mile_gamma is not None and params.mile_rule != "target_residual"
+            ),
             return_topk=params.return_topk,
         )
         lse = ret.lse
@@ -246,26 +255,41 @@ class LinearCrossEntropyFunction(torch.autograd.Function):
                     neg_correct_logit, pg=params.vocab_parallel_options.group, dtype=lse.dtype
                 )
 
-            nll = neg_correct_logit.add_(lse).clamp_min_(0.0)
             patch_unweighted_ce = None
             patch_target_weight = None
-            if params.mile_gamma is not None:
-                assert mean_logit is not None
-                mile_weight, token_loss, unweighted_nll_mean = cce_mile_forward_kernel(
+            if params.mile_rule != "entropy":
+                # F2 needs only the target log posterior. R2 uses the same
+                # entropy moment as MiLe. Neither path revisits the classifier.
+                if params.mile_rule == "confidence_residual":
+                    assert mean_logit is not None
+                token_loss, mile_weight, unweighted_nll_mean = cce_residual_forward_kernel(
                     lse,
                     mean_logit,
-                    nll,
-                    params.mile_gamma,
-                    return_unweighted_nll_mean=params.return_loss_metrics,
-                    mean_reduction=params.reduction == "mean",
+                    neg_correct_logit,
+                    vocab_size=c.size(0) if vp_opts is None else vp_opts.vocab_size,
                     group_mask=params.mile_group_mask,
-                    min_ess_fraction=params.mile_min_ess_fraction,
-                    max_entropy=math.log(c.size(0) if vp_opts is None else vp_opts.vocab_size),
+                    reduction=params.reduction,
+                    return_ce=params.return_loss_metrics,
                 )
             else:
-                token_loss = nll
-                mile_weight = None
-                unweighted_nll_mean = None
+                nll = neg_correct_logit.add_(lse).clamp_min_(0.0)
+                if params.mile_gamma is not None:
+                    assert mean_logit is not None
+                    mile_weight, token_loss, unweighted_nll_mean = cce_mile_forward_kernel(
+                        lse,
+                        mean_logit,
+                        nll,
+                        params.mile_gamma,
+                        return_unweighted_nll_mean=params.return_loss_metrics,
+                        mean_reduction=params.reduction == "mean",
+                        group_mask=params.mile_group_mask,
+                        min_ess_fraction=params.mile_min_ess_fraction,
+                        max_entropy=math.log(c.size(0) if vp_opts is None else vp_opts.vocab_size),
+                    )
+                else:
+                    token_loss = nll
+                    mile_weight = None
+                    unweighted_nll_mean = None
 
         ctx.save_for_backward(
             e,
@@ -292,7 +316,9 @@ class LinearCrossEntropyFunction(torch.autograd.Function):
         reduction = params.reduction
         if not params.patch_training_enabled:
             assert token_loss is not None
-            if reduction == "mean":
+            if params.mile_rule != "entropy" and reduction != "none":
+                objective_loss = token_loss
+            elif reduction == "mean":
                 objective_loss = (
                     token_loss.sum() if params.mile_gamma is not None else token_loss.mean()
                 )
@@ -404,6 +430,10 @@ class LinearCrossEntropyFunction(torch.autograd.Function):
             mu_vocab_size=mu_vocab_size,
             mu_loss_lambda=params.mu_loss_lambda,
             mile_gamma=None if params.patch_training_enabled else params.mile_gamma,
+            mile_residual=params.mile_rule != "entropy",
+            has_entropy_moment=params.mile_gamma is not None
+            and params.mile_rule != "target_residual",
+            global_vocab_size=vp_opts.vocab_size if vp_opts is not None else None,
             valids=valids,
             softcap=params.softcap,
             filter_eps=params.filter_eps,
@@ -473,6 +503,7 @@ def cce_linear_cross_entropy(
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: int = 0,
     mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
     if return_topk and (
         not return_loss_metrics or reduction != "mean" or vocab_parallel_options is not None
@@ -492,6 +523,7 @@ def cce_linear_cross_entropy(
         mile_group_mask,
         mile_group_fraction,
         mile_min_ess_fraction,
+        mile_rule,
     )
 
     if patch_training_enabled:
@@ -560,6 +592,7 @@ def cce_linear_cross_entropy(
         mile_group_fraction=mile_group_fraction,
         return_topk=return_topk,
         mile_min_ess_fraction=mile_min_ess_fraction,
+        mile_rule=mile_rule,
     )
 
     return linear_cross_entropy_apply(e, c, bias, cce_params)

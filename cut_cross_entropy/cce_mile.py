@@ -422,3 +422,226 @@ def normalize_mile_weight_groups(
     loss_scale = 1.0 / nll.numel() if mean_reduction else 1.0
     token_loss = (nll.float() * loss_scale) * normalized
     return normalized.to(mile_weight.dtype), token_loss.to(nll.dtype)
+
+
+@triton.jit
+def _residual_forward_kernel(
+    LSE,
+    MeanLogit,
+    NegTarget,
+    GroupMask,
+    Loss,
+    CE,
+    Partials,
+    inv_log_vocab,
+    loss_scale,
+    N,
+    SINGLE: tl.constexpr,
+    ONE_CLASS: tl.constexpr,
+    UNREDUCED: tl.constexpr,
+    BLOCK: tl.constexpr,
+):
+    pid = tl.program_id(0)
+    rows = pid * BLOCK + tl.arange(0, BLOCK)
+    valid = rows < N
+    lse = tl.load(LSE + rows, valid, 0.0)
+    nll = lse + tl.load(NegTarget + rows, valid, 0.0)
+    nll = tl.where(nll < 0.0, 0.0, nll)  # Preserve NaN.
+    if ONE_CLASS:
+        residual = 0.0
+    else:
+        residual = 1.0 - tl.exp(-nll)
+        if MeanLogit is not None:
+            h = lse - tl.load(MeanLogit + rows, valid, 0.0)
+            gate = 1.0 - tl.where(h < 0.0, 0.0, h) * inv_log_vocab
+            residual *= tl.where(gate < 0.0, 0.0, gate)
+    # One quarter of the raw score. The common scale cancels, and partial
+    # sums of (NLL / N) * u cannot overflow solely because of reweighting.
+    u = tl.where(valid, 0.25 + 0.5 * residual, 0.0)
+    if GroupMask is not None:
+        group = tl.load(GroupMask + rows, valid, 0).to(tl.int1)
+        count1 = tl.sum(group.to(tl.int32), 0)
+        mass1 = tl.sum(tl.where(group, u, 0.0), 0)
+        mass0 = tl.sum(tl.where(group, 0.0, u), 0)
+    else:
+        mass0 = tl.sum(u, 0)
+
+    if SINGLE:
+        if GroupMask is not None:
+            scale1 = count1 / tl.where(count1 > 0, mass1, 1.0)
+            scale0 = (N - count1) / tl.where(count1 < N, mass0, 1.0)
+            weight = u * tl.where(group, scale1, scale0)
+        else:
+            weight = u * (N / mass0)
+        tl.store(NegTarget + rows, weight, valid)
+        if UNREDUCED:
+            tl.store(Loss + rows, nll * weight, valid)
+        else:
+            tl.store(Loss, tl.sum((nll * loss_scale) * weight, 0))
+        if CE is not None:
+            tl.store(CE, tl.sum(nll * loss_scale, 0))
+    else:
+        # Each column holds one block's sums. A signed scratch value encodes
+        # the population without a second mask read because |u| >= 1/4.
+        stride = tl.num_programs(0)
+        out = Partials + pid
+        tl.store(out, mass0)
+        if GroupMask is not None:
+            tl.store(out + stride, mass1)
+            tl.store(out + 2 * stride, count1)
+            tl.store(NegTarget + rows, tl.where(group, -u, u), valid)
+        else:
+            tl.store(NegTarget + rows, u, valid)
+        if UNREDUCED:
+            tl.store(Loss + rows, nll, valid)
+        else:
+            contribution = (nll * loss_scale) * u
+            if GroupMask is not None:
+                tl.store(out + 3 * stride, tl.sum(tl.where(group, 0.0, contribution), 0))
+                tl.store(out + 4 * stride, tl.sum(tl.where(group, contribution, 0.0), 0))
+            else:
+                tl.store(out + 3 * stride, tl.sum(contribution, 0))
+        if CE is not None:
+            tl.store(out + 5 * stride, tl.sum(nll * loss_scale, 0))
+
+
+@triton.jit
+def _residual_sum(Ptr, size, BLOCK: tl.constexpr, COUNT: tl.constexpr = False):
+    # Per-block counts are exact FP32 integers. Add them as integers so that
+    # N - count1 retains a singleton complement even when N exceeds 2**24.
+    dtype: tl.constexpr = tl.int32 if COUNT else tl.float32
+    acc = tl.zeros((BLOCK,), dtype)
+    for start in range(0, size, BLOCK):
+        offsets = start + tl.arange(0, BLOCK)
+        acc += tl.load(Ptr + offsets, offsets < size, 0.0).to(dtype)
+    return tl.sum(acc, 0)
+
+
+@triton.jit
+def _residual_finalize_kernel(
+    Weights,
+    Loss,
+    CE,
+    Partials,
+    parts,
+    N,
+    GROUPED: tl.constexpr,
+    UNREDUCED: tl.constexpr,
+    REDUCE_BLOCK: tl.constexpr,
+    BLOCK: tl.constexpr,
+):
+    pid = tl.program_id(0)
+    mass0 = _residual_sum(Partials, parts, REDUCE_BLOCK)
+    if GROUPED:
+        mass1 = _residual_sum(Partials + parts, parts, REDUCE_BLOCK)
+        count1 = _residual_sum(Partials + 2 * parts, parts, REDUCE_BLOCK, COUNT=True)
+        scale1 = count1 / tl.where(count1 > 0, mass1, 1.0)
+        scale0 = (N - count1) / tl.where(count1 < N, mass0, 1.0)
+    else:
+        scale0 = N / mass0
+
+    if not UNREDUCED:
+        if pid == 0:
+            loss = scale0 * _residual_sum(Partials + 3 * parts, parts, REDUCE_BLOCK)
+            if GROUPED:
+                loss += scale1 * _residual_sum(Partials + 4 * parts, parts, REDUCE_BLOCK)
+            tl.store(Loss, loss)
+            if CE is not None:
+                tl.store(CE, _residual_sum(Partials + 5 * parts, parts, REDUCE_BLOCK))
+
+    for start in range(pid * BLOCK, N, tl.num_programs(0) * BLOCK):
+        rows = start + tl.arange(0, BLOCK)
+        valid = rows < N
+        raw = tl.load(Weights + rows, valid, 0.0)
+        if GROUPED:
+            weight = tl.abs(raw) * tl.where(raw < 0.0, scale1, scale0)
+        else:
+            weight = raw * scale0
+        tl.store(Weights + rows, weight, valid)
+        if UNREDUCED:
+            tl.store(Loss + rows, tl.load(Loss + rows, valid, 0.0) * weight, valid)
+
+
+def cce_residual_forward_kernel(
+    lse: torch.Tensor,
+    mean_logit: torch.Tensor | None,
+    neg_correct_logit: torch.Tensor,
+    *,
+    vocab_size: int,
+    group_mask: torch.Tensor | None = None,
+    reduction: str = "mean",
+    return_ce: bool = False,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+    """F2 (no mean logit) or R2 on compact rows, with detached mean-one weights.
+
+    The caller owns neg_correct_logit as private scratch. It becomes the weight
+    vector. The optional boolean mask follows the already aligned input rows.
+    The optional CE scalar is the unweighted mean over the same valid rows.
+    """
+    if vocab_size < 1:
+        raise ValueError("vocab_size must be positive.")
+    if reduction not in ("mean", "sum", "none") or (return_ce and reduction != "mean"):
+        raise ValueError("Expected mean, sum or none reduction. return_ce requires mean.")
+    if lse.ndim != 1:
+        raise ValueError("Residual weighting expects one-dimensional compact rows.")
+    for value in (lse, neg_correct_logit, mean_logit):
+        if value is None:
+            continue
+        if value.shape != lse.shape or value.device != lse.device or not value.is_contiguous():
+            raise ValueError("Residual inputs must be aligned contiguous vectors on one device.")
+        if value.dtype != torch.float32:
+            raise TypeError("Residual inputs must use float32.")
+    if group_mask is not None:
+        if group_mask.shape != lse.shape or group_mask.device != lse.device:
+            raise ValueError("group_mask must match the compact rows and device.")
+        if group_mask.dtype != torch.bool:
+            raise TypeError("group_mask must be boolean.")
+        group_mask = group_mask.contiguous()
+
+    n = lse.numel()
+    unreduced = reduction == "none"
+    if n == 0:
+        loss = torch.empty_like(lse) if unreduced else lse.new_zeros(())
+        return loss, neg_correct_logit, lse.new_zeros(()) if return_ce else None
+
+    loss = torch.empty_like(lse) if unreduced else lse.new_empty(())
+    ce = lse.new_empty(()) if return_ce else None
+    single = n <= _SINGLE_BLOCK_MAX_TOKENS
+    block = triton.next_power_of_2(n) if single else 1024
+    parts = triton.cdiv(n, block)
+    partials = None if single else lse.new_empty((6, parts))
+    _residual_forward_kernel[(parts,)](
+        lse,
+        mean_logit,
+        neg_correct_logit,
+        group_mask,
+        loss,
+        ce,
+        partials,
+        1.0 / math.log(vocab_size) if mean_logit is not None and vocab_size > 1 else 0.0,
+        1.0 / n if reduction == "mean" else 1.0,
+        n,
+        SINGLE=single,
+        ONE_CLASS=vocab_size == 1,
+        UNREDUCED=unreduced,
+        BLOCK=block,
+        num_warps=4 if block <= 4096 else 8,
+        num_stages=1,
+    )
+    if not single:
+        # Bound the number of readers of the partial sums even for very long sequences.
+        _residual_finalize_kernel[(min(parts, 128),)](
+            neg_correct_logit,
+            loss,
+            ce,
+            partials,
+            parts,
+            n,
+            GROUPED=group_mask is not None,
+            UNREDUCED=unreduced,
+            REDUCE_BLOCK=min(triton.next_power_of_2(parts), 1024),
+            BLOCK=block,
+            num_warps=4,
+            num_stages=1,
+        )
+    return loss, neg_correct_logit, ce

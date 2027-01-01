@@ -744,14 +744,6 @@ _cce_backward_kernel = triton.heuristics(  # type: ignore
         "COMPUTE_DC": lambda args: args["dC"] is not None,
         "COMPUTE_DE": lambda args: args["dE"] is not None,
         "COMPUTE_DBIAS": lambda args: args["dBias"] is not None,
-        # MiLe forward computes its weighted-logit moment with IEEE products;
-        # reconstruct logits with the same precision so backward differentiates
-        # the loss that was actually evaluated.
-        "DOT_PRECISION": lambda args: (
-            "ieee"
-            if args["MiLeWeight"] is not None
-            else ("tf32" if torch.get_float32_matmul_precision() == "high" else "ieee")
-        ),
     }
 )(_cce_backward_kernel)
 _cce_backward_kernel = cce_backward_autotune()(_cce_backward_kernel)  # type: ignore
@@ -788,6 +780,9 @@ def cce_backward_kernel(
     pg: torch.distributed.ProcessGroup | None = None,
     mile_gamma: float | None = None,
     skip_zero_rows: bool = False,
+    mile_residual: bool = False,
+    global_vocab_size: int | None = None,
+    has_entropy_moment: bool | None = None,
 ) -> tuple[torch.Tensor | None, torch.Tensor | None, torch.Tensor | None]:
     assert do.numel() in (e.size(0), 1)
     assert c.size(1) == e.size(1)
@@ -901,9 +896,13 @@ def cce_backward_kernel(
     fp16_scale_mode = os.getenv("CCE_FP16_ACCUM_SCALE", "auto")
     if fp16_scale_mode not in {"auto", "off"}:
         raise ValueError("CCE_FP16_ACCUM_SCALE must be 'auto' or 'off'")
-    mile_weight_bound = (
-        _mile_weight_bound(c.size(0), mile_gamma) if mile_weight is not None else 1.0
-    )
+    mile_weight_bound = 1.0
+    if mile_weight is not None:
+        # F2 and R2 have scores in [1, 3] regardless of vocabulary size.
+        # Entropy must be bounded over all shards, even on a small last rank.
+        mile_weight_bound = (
+            3.0 if mile_residual else _mile_weight_bound(global_vocab_size or c.size(0), mile_gamma)
+        )
     if patch_target_weight is not None:
         # Patch rows can contain a data-dependent number of valid targets.
         # B is a conservative bound for the normalized dense row coefficient.
@@ -989,6 +988,16 @@ def cce_backward_kernel(
     else:
         dc_locks = None
         dc_lock_sizes = (None, 1)
+
+    # Only the entropy moment forces IEEE products in forward. F2 and
+    # unweighted patches also carry a row weight, but use ordinary CE logits.
+    if has_entropy_moment is None:
+        has_entropy_moment = mile_weight is not None
+    dot_precision = (
+        "tf32"
+        if not has_entropy_moment and torch.get_float32_matmul_precision() == "high"
+        else "ieee"
+    )
 
     def launch_vocab_slice(
         c_slice: torch.Tensor,
@@ -1076,6 +1085,7 @@ def cce_backward_kernel(
             FILTER_E_GRAD=filter_e_grad and de is not None,
             FILTER_C_GRAD=filter_c_grad and dc_slice is not None,
             SKIP_ZERO_DOUT=skip_zero_rows,
+            DOT_PRECISION=dot_precision,
             PATCH_SIZE=targets.size(1) if fused_patch_targets else 0,
         )
 

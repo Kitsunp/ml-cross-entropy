@@ -172,3 +172,37 @@ def test_diagnostics_cover_targets_once_and_normalize_per_window(study, monkeypa
                 assert part[0] == mask.sum().item()
                 assert part[1] == pytest.approx(nll[mask].mean().item())
                 assert part[2] == pytest.approx(w[mask].mean().item())
+
+
+@pytest.mark.parametrize("arm,coefficient", [("B01", 0.05), ("B1", 0.5), ("PB2", -1 / 3)])
+def test_proper_controls_use_the_full_gradient(arm, coefficient):
+    x = torch.randn(3, 4, 7, generator=torch.Generator().manual_seed(53), requires_grad=True)
+    y = torch.arange(12).reshape(3, 4) % 7
+    loss = mile_variants.dense_loss(x, y, arm)
+    p = x.double().softmax(-1)
+    diff = p - F.one_hot(y, 7)
+    ref = F.cross_entropy(x.double().flatten(0, 1), y.flatten()) + (
+        coefficient * diff.square().sum(-1).mean()
+    )
+    torch.testing.assert_close(loss, ref.float())
+    torch.testing.assert_close(torch.autograd.grad(loss, x), torch.autograd.grad(ref, x))
+
+
+@pytest.mark.parametrize("arm", ["CE", "PB2"])
+def test_saturated_probabilities_keep_json_finite(study, monkeypatch, arm):
+    import json
+
+    monkeypatch.setattr(study, "V", 3)
+    monkeypatch.setattr(study, "T", 2)
+
+    class Saturated(torch.nn.Module):
+        head = torch.nn.Identity()
+
+        def forward(self, x):
+            return 500 * F.one_hot(x, 3).float()
+
+    data = torch.zeros(5, dtype=torch.long)
+    stats = study.diagnostics(Saturated(), data, study.groups(data), arm)
+    assert stats["squared_logit_grad_ratio"] is None
+    assert (stats["ess_fraction"] is None) == (arm == "PB2")
+    json.dumps(stats, allow_nan=False)

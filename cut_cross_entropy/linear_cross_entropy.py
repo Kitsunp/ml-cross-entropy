@@ -87,6 +87,7 @@ def linear_cross_entropy(
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
     mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> torch.Tensor: ...
 
 
@@ -118,6 +119,7 @@ def linear_cross_entropy(
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
     mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> tuple[torch.Tensor, torch.Tensor]: ...
 
 
@@ -149,6 +151,7 @@ def linear_cross_entropy(
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
     mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]: ...
 
 
@@ -180,6 +183,7 @@ def linear_cross_entropy(
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
     mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]: ...
 
 
@@ -211,6 +215,7 @@ def linear_cross_entropy(
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
     mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> (
     torch.Tensor
     | tuple[torch.Tensor, torch.Tensor]
@@ -250,6 +255,7 @@ def linear_cross_entropy(
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
     mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> (
     torch.Tensor
     | tuple[torch.Tensor, torch.Tensor]
@@ -351,6 +357,7 @@ def linear_cross_entropy(
                 mile_group_mask,
                 mile_group_fraction,
                 mile_min_ess_fraction,
+                mile_rule,
             )
             resolved_filter_eps = _handle_eps(cce_opts["filter_eps"], compute_dtype)
             filter_e_grad = cce_opts["filter_e_grad"] and resolved_filter_eps is not None
@@ -381,6 +388,7 @@ def linear_cross_entropy(
                 mile_group_fraction,
                 return_topk,
                 mile_min_ess_fraction,
+                mile_rule,
             )
             lse = None
         else:
@@ -408,8 +416,11 @@ def linear_cross_entropy(
                 mile_group_fraction=mile_group_fraction,
                 return_topk=return_topk,
                 mile_min_ess_fraction=mile_min_ess_fraction,
+                mile_rule=mile_rule,
             )
     elif impl == "torch_compile":
+        if mile_rule != "entropy":
+            raise ValueError("mile_rule is only supported by CCE implementations.")
         if mile_min_ess_fraction:
             raise ValueError("mile_min_ess_fraction is only supported by CCE implementations.")
         if return_topk:
@@ -465,6 +476,7 @@ def linear_cross_entropy(
 class LinearCrossEntropy(nn.Module):
     # Modules serialized in full before this option existed also default to off.
     mile_min_ess_fraction: float = 0.0
+    mile_rule: str = "entropy"
 
     def __init__(
         self,
@@ -486,6 +498,7 @@ class LinearCrossEntropy(nn.Module):
         mu_loss_lambda: float = 1e-4,
         patch_training_enabled: bool = False,
         mile_min_ess_fraction: float = 0.0,
+        mile_rule: str = "entropy",
     ):
         super().__init__()
         self.ignore_index = ignore_index
@@ -506,6 +519,7 @@ class LinearCrossEntropy(nn.Module):
         self.mile_enabled = mile_enabled
         self.mile_gamma = mile_gamma
         self.mile_min_ess_fraction = mile_min_ess_fraction
+        self.mile_rule = mile_rule
         self.mu_loss_enabled = mu_loss_enabled
         self.mu_loss_lambda = mu_loss_lambda
         self.patch_training_enabled = patch_training_enabled
@@ -545,6 +559,7 @@ class LinearCrossEntropy(nn.Module):
             mile_enabled=self.mile_enabled,
             mile_gamma=self.mile_gamma,
             mile_min_ess_fraction=self.mile_min_ess_fraction,
+            mile_rule=self.mile_rule,
             mile_group_mask=mile_group_mask,
             mu_loss_enabled=self.mu_loss_enabled,
             mu_loss_lambda=self.mu_loss_lambda,

@@ -59,9 +59,14 @@ LINEAR_CROSS_ENTROPY_DOC = """Computes cross-entropy loss using the logits gener
         projection and dense logits, but has nonzero register, workspace and execution cost.
         Applications should enable this only for ordinary token prediction; patch accuracy
         is not defined by this API's token-accuracy interpretation.
-    :param mile_enabled: Explicitly enable MiLe loss with detached, mean-normalized entropy weights.
+    :param mile_enabled: Enable detached, mean-normalized token weights. Defaults to entropy MiLe.
         Supported by CCE implementations only.
     :param mile_gamma: Finite non-negative FP32 MiLe exponent, used only when MiLe is enabled.
+    :param mile_rule: Default ``"entropy"`` uses the MiLe power of one plus entropy.
+        Experimental ``"target_residual"`` (F2) scores a row as ``1 + 2*(1-p_y)``.
+        ``"confidence_residual"`` (R2) multiplies the residual by ``1 - H/log(V)``.
+        Both use target labels, require token CCE, gamma 1 and zero ESS projection,
+        and differ from published MiLe. Report plain CE for validation.
     :param mile_min_ess_fraction: Experimental minimum effective fraction of valid tokens
         per MiLe population, in [0, 1]. Zero disables projection. One gives uniform
         weights. Positive values require token-level native CCE with MiLe enabled.
