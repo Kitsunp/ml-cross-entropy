@@ -22,7 +22,7 @@ Let $H=-\sum_v p_v \log p_v$, $h=H/\log V$, $\ell=-\log p_y$, $q=p_y$, $r=1-q$ a
 | Q1 | $1+q$ | Boost probable labels without entropy. |
 | Q2 | $1+2q$ | Stronger boost for probable labels. |
 | S1 | $1+(H/(1+H))(1-h)$ | Favor intermediate entropy independently of the target. |
-| Brier | CE plus $\lambda(1-2q+\sum p_v^2)/2$ | Proper-score control. Requires a vocabulary moment and a different derivative. Proposal only. |
+| Brier | CE plus $\lambda(1-2q+\sum p_v^2)/2$ | Family of proper-score controls B01 and B1. Requires a vocabulary moment and a different derivative. |
 | F05 | $1+0.5r$ | Is a small target residual sufficient without an entropy estimate? |
 | F1 | $1+r$ | Remove the entropy gate from R1. |
 | F2 | $1+2r$ | Remove the entropy gate from R2. |
@@ -32,15 +32,21 @@ Let $H=-\sum_v p_v \log p_v$, $h=H/\log V$, $\ell=-\log p_y$, $q=p_y$, $r=1-q$ a
 | H1 | $1+(1-h)r^2$ | Suppress the boost for already confident correct rows. |
 | A2 | $1+2(1-h)r$ at first, then $1$ | Hard handoff from R2 to CE at half the update budget. Registered separately from R2. |
 | T1 | $1+(1-t)(u_{M1}-1)$ | Linear return from normalized M1 to CE. Proposal. |
-| B01, B1 | Brier with λ = 0.1, 1 | Proper-score proposals. They need their own gradient and performance checks. |
+| B01, B1 | Brier with λ = 0.1, 1 | Dense development controls. Neither lowered mean held-out CE at 7,040 steps. |
 | PB2 | CE minus $(1-2q+\sum p_v^2)/3$ | Proper-score counterpart to F2 with a distribution-wide correction. Fully differentiated. |
 | CA05 | $1+0.5(s_{t-1}-s_{t-2})$, $s_i=\ell_i/(\ell_i+\log V)$ | Redistribute mass to the next prediction after a surprise increase. Reset by window, with zero outside $1\le i\le m-2$. |
 | CR05 | $1-0.5(s_{t-1}-s_{t-2})$ | Reverse CA05. Identical mass and ESS on the same logits, opposite timing. |
 | CU1 | $2-h$ without dividing by the group mean | Detached raw C1 to isolate the correction in PC1 from simple gradient scaling. |
 | PC1 | $(2-h)\ell + H^2/(2\log V)$ | Fully differentiated proper counterpart to CU1. No detached normalization. |
+| OR05, ORN05 | $w=1\pm 0.5\,P(r)$ | Hold mean weight and the derivative along the logit scale fixed. Reverse the sign to isolate the effect at identical ESS. |
+| OH05 | $w=1+0.5\,P(h)$ | Same projection applied to MiLe's uncertainty signal. |
+| OB05 | $w=1+0.5\,P((1-h)r)$ | Same projection applied to the confidence-gated residual. |
+| CAL | Fit $\beta$ on a separate calibration segment. Evaluate $\mathrm{CE}(\beta z,y)$ on the remaining segment. | Apply equally to every arm, including CE. An evaluation control only. |
 | CPµ | $g'=g+x^\top\operatorname{mean}(C)$ | Couple the external copy gate to common classifier shifts. Proposal, with a differentiable mean. |
 
 Target-conditioned scores can distort calibration. The context-only variants also share parameters across contexts. A fixed point at the true conditional distribution in a separate context does not establish equal behavior during training.
+
+The definition of $P$ and the reuse protocol are in [the scale experiment](scale-control.md). For changes to the embedding and its product see [the operator register](operator-register.md).
 
 ## Prior evidence
 

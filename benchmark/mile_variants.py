@@ -21,6 +21,7 @@ RESIDUAL = {"F2": "target_residual", "R2": "confidence_residual"}
 NATIVE = (*ENTROPY, *RESIDUAL)
 BRIER = {"B01": 0.05, "B1": 0.5, "PB2": -1.0 / 3.0}
 CAUSAL = {"CA05": 0.5, "CR05": -0.5}
+PROJECTED = {"OR05", "ORN05", "OH05", "OB05"}
 PROPER = (*BRIER, "PC1")
 RECIPES = (
     *ENTROPY,
@@ -43,6 +44,7 @@ RECIPES = (
     *PROPER,
     *CAUSAL,
     "CU1",
+    *sorted(PROJECTED),
 )
 
 
@@ -55,6 +57,33 @@ def native_options(name: str) -> dict:
         "mile_gamma": 1.0 if gamma is None else gamma,
         "mile_min_ess_fraction": floor,
     }
+
+
+@torch.no_grad()
+def scale_weights(name, entropy, nll, vocab):
+    """Match CE's logit-scale derivative. See docs/research/scale-control.md."""
+    if name not in PROJECTED:
+        raise ValueError("Expected a projected rule")
+    if vocab == 1 or nll.numel() <= 1:
+        return torch.ones_like(nll)
+    d = nll - entropy
+    d = d - d.mean()
+    sign = d.sign()
+    h = (entropy / math.log(vocab)).clamp(0, 1)
+    if name == "OH05":
+        x = h
+    else:
+        x = -(-nll).expm1()
+        if name == "OB05":
+            x = (1 - h) * x
+    centered = x - x.mean()
+    mad = d.abs().mean()
+    eps = torch.finfo(mad.dtype).eps
+    slope = (centered * d).mean() / mad.clamp_min(eps)
+    correction = centered - slope * (sign - sign.mean())
+    alpha = -0.5 if name == "ORN05" else 0.5
+    w = 1 + alpha * correction / (1 + 2 * slope.abs())
+    return torch.where(mad >= eps, w, torch.ones_like(w))
 
 
 @torch.no_grad()
@@ -81,6 +110,8 @@ def weights(
         return (1 + CAUSAL[name] * delta).reshape_as(nll)
     if entropy is None:
         raise ValueError(f"Missing entropy for {name!r}.")
+    if name in PROJECTED:
+        return scale_weights(name, entropy, nll, vocab)
     h = entropy.clamp(0.0, math.log(vocab))
     if name == "CU1":
         return 2 - h / math.log(vocab) if vocab > 1 else torch.ones_like(nll)

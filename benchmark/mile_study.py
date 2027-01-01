@@ -160,6 +160,10 @@ def trial(train, test, lookup, args, arm, seed):
             update(batch)
         if i in args.checkpoints:
             stats[str(i)] = diagnostics(model, test, lookup, active)
+            if getattr(args, "temperature", False):
+                from mile_temperature import compare_temperature
+
+                stats[str(i)]["temperature"] = compare_temperature(model, test, T, B)
     return stats
 
 
@@ -176,11 +180,25 @@ def main():
         "--impl", choices=["cce_exact", "cce_kahan_full_c"], default="cce_kahan_full_c"
     )
     parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--temperature", action="store_true", help="Fit on the held-out prefix.")
+    parser.add_argument(
+        "--train-prefix", type=int, help="Limit training bytes without moving validation."
+    )
     args = parser.parse_args()
     args.checkpoints = sorted({args.steps, *(step for step in args.at if 0 < step < args.steps)})
     raw = args.corpus.read_bytes()
     split = 9 * len(raw) // 10
-    if args.steps < 1 or split <= T or len(raw) - split < 2 or not 0 < args.lr < math.inf:
+    train_bytes = args.train_prefix if args.train_prefix is not None else split
+    if args.train_prefix is not None and not args.temperature:
+        parser.error("A shorter training prefix requires the temperature protocol.")
+    if args.temperature and len(raw) - split < 8:
+        parser.error("The calibration protocol requires at least eight held-out bytes.")
+    if (
+        args.steps < 1
+        or not T < train_bytes <= split
+        or len(raw) - split < 2
+        or not 0 < args.lr < math.inf
+    ):
         parser.error("Use a positive training budget and learning rate and a longer text.")
     if args.engine == "cce" and any(k not in NATIVE for k in args.arms):
         parser.error("A dense-only rule cannot be measured as CCE.")
@@ -189,11 +207,13 @@ def main():
         raise RuntimeError("Run with PYTHONPATH=. from the checkout containing this benchmark.")
     args.out.mkdir(exist_ok=True, parents=True)
     data = torch.frombuffer(bytearray(raw), dtype=torch.uint8).long()
-    lookup = groups(data[:split])
-    train, test = data[:split].cuda(), data[split:].cuda()
+    lookup = groups(data[:train_bytes])
+    train, test = data[:train_bytes].cuda(), data[split:].cuda()
     sources = [
         root / "benchmark" / n for n in ("mile_text.py", "mile_study.py", "mile_variants.py")
     ]
+    if args.temperature:
+        sources.append(root / "benchmark" / "mile_temperature.py")
     if args.engine == "cce":
         sources.extend(
             root / "cut_cross_entropy" / (n + ".py")
@@ -206,9 +226,9 @@ def main():
         gpu=torch.cuda.get_device_name(),
     )
     design = dict(
-        protocol=1,
+        protocol=3 if args.temperature else 1,
         corpus=digest(raw),
-        train_bytes=split,
+        train_bytes=train_bytes,
         engine=args.engine,
         impl=args.impl if args.engine == "cce" else "dense-autograd",
         shape=[B, T, D, V],
@@ -218,6 +238,8 @@ def main():
         model="ByteLM-v1",
         precision="bf16",
     )
+    if args.temperature:
+        design.update(validation_start=split, calibration_bytes=(len(raw) - split) // 4)
     for seed in args.seeds:
         for arm in args.arms:
             config = dict(design, arm=arm, seed=seed)
