@@ -675,6 +675,9 @@ def _cce_lse_forward_kernel(
         for rank in tl.static_range(TOPK_K):
             tl.store(TopK + offs_b * TOPK_K + rank, merged[rank], mask=o_mask)
 
+    # The unlock is scalar. Its release semantics alone cannot order stores
+    # still in flight in other warps (including the last partial row tile).
+    tl.debug_barrier()
     tl.atomic_xchg(this_locks, 0, sem="release", scope="gpu")
 
 
