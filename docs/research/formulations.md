@@ -51,6 +51,8 @@ Let $H=-\sum_v p_v \log p_v$, $h=H/\log V$, $\ell=-\log p_y$, $q=p_y$, $r=1-q$ a
 | MG1, MGN05 | $\ell+\log(1+bq)-\log(1+b)$, $b=1,-0.5$ | An unnormalized reciprocal weight with a constant target margin, two opposite signs. |
 | INV2 | $\widehat\eta_v\propto p_v/[1+2(1-p_v)]$ | Fixed idealized F2 link applied at evaluation only. No fitted coefficient. |
 | FT23 | $a(q)=3-2q$ up to $q=2/3$, then $1/3+8/(9q)$, unnormalized | [Invertible tangent proposal](target-margin.md). Algebra and FP32 sensitivity checked. No training result. |
+| HX125, HXN125 | $w=1\pm(g(x)-\pi)/8$ where $g(x)=1[H_{\rm train}(\mathrm{next}\mid x)\ge2.6]$ | Frozen byte transition estimates from the training windows. $\pi$ is the fraction of high-entropy inputs. [Dense reference](../../benchmark/mile_prefix.py). |
+| PX25, PXN25 | $w=0.75,1,1.25$ for the first quarter, middle half and last quarter of a full window, or in reverse | Matched positional controls with mean one and ESS fraction $32/33$. |
 | CPµ | $g'=g+x^\top\operatorname{mean}(C)$ | Couple the external copy gate to common classifier shifts. Proposal, with a differentiable mean. |
 
 Target-conditioned scores can distort calibration. The context-only variants also share parameters across contexts. A fixed point at the true conditional distribution in a separate context does not establish equal behavior during training.
