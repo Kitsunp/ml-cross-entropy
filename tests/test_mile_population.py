@@ -155,16 +155,53 @@ def test_patch_general_power_excludes_empty_rows(rows):
 
 @cuda
 def test_large_count_preserves_singleton_complement():
-    from cut_cross_entropy.cce_mile import cce_mile_forward_kernel
-
-    n = 2**24 + 1
-    group = torch.ones(n, dtype=torch.bool, device="cuda")
-    group[-1] = False
-    zeros = torch.zeros(n, device="cuda")
-    weights, _, _ = cce_mile_forward_kernel(
-        zeros, zeros, zeros, 1.0, max_entropy=10.0, group_mask=group
+    from cut_cross_entropy.cce_mile import (
+        _MULTI_BLOCK_TOKENS,
+        _mile_normalize_loss_kernel,
+        _mile_weight_sum_kernel,
     )
-    assert weights[-1].item() == 1.0
+
+    # Launch only block zero. All other blocks have already contributed
+    # (n - block) unit weights to the true group. Only this block has a
+    # false member. FP32 would round the full n down to the true count.
+    n, block = 2**24 + 1, _MULTI_BLOCK_TOKENS
+    sums = torch.tensor([0.0, n - block, 0.0], device="cuda")
+    sums.view(torch.int32)[2] = n - block
+    group = torch.arange(block, device="cuda") != 0
+    zeros = torch.zeros(block, device="cuda")
+    weights = torch.empty_like(zeros)
+    losses = torch.empty_like(zeros)
+    _mile_weight_sum_kernel[(1,)](
+        zeros,
+        zeros,
+        weights,
+        group,
+        sums,
+        zeros,
+        1.0,
+        10.0,
+        n,
+        GAMMA_MODE=1,
+        HAS_GROUP_MASK=True,
+        USE_ESS=False,
+        BLOCK_B=block,
+    )
+    _mile_normalize_loss_kernel[(1,)](
+        zeros,
+        weights,
+        group,
+        sums,
+        losses,
+        zeros,
+        n,
+        1.0,
+        1.0,
+        RETURN_METRICS=False,
+        HAS_GROUP_MASK=True,
+        MIN_ESS=0.0,
+        BLOCK_B=block,
+    )
+    torch.testing.assert_close(weights, torch.ones_like(weights), rtol=0, atol=0)
 
 
 @cuda
