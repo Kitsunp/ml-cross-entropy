@@ -5,6 +5,50 @@ explicit JTok boundary for the continuous token modulation used by NeoLLM.
 It does not change the training compiler policy, tokenizer, configuration
 defaults, or the legacy Leviathan path.
 
+[![Shared codebook seed, selected expert surfaces, update rules and gradients](../assets/leviathan_jtok_kernel.svg)](../assets/leviathan_jtok_kernel.svg)
+
+<details>
+<summary>From codebook digits to the expert gradient</summary>
+
+**(a) Shared seed.** Token 27 has digits 1, 2 and 3 in base four. Each digit
+selects one row of a different codebook. Their sum `z` feeds the Leviathan
+heads and a caller-supplied coordinate transform. The illustrated
+[integration probe](../benchmark/leviathan_jtok_integration.py) uses a
+linear map, LayerNorm and a half-scaled sigmoid to produce `x` (`z_tilde`).
+The codebook digits and expert numbers serve different purposes.
+
+**(b) Two selected experts.** JTok-M takes the largest router logits, applies
+sigmoid and divides by the selected sum with an epsilon floor. The bars show
+sigmoid scores for illustration. Scores 0.75 and 0.50 become weights 0.60
+and 0.40. Each selected surface combines projected spline modes with a
+linear residual from `x`. Mixing precedes normalization. Plain JTok uses
+one surface and needs no router.
+
+For `N` tokens, `K` routes and `M` modes, the Triton path retains
+`[N, K, M]` mode products plus route indices and weights of shape `[N, K]`.
+The dense JTok-M reference computes all `[N, E, H]` expert surfaces.
+Neither shape accounts for the full training peak, which also depends on
+parameters, hidden states, gradient buffers and temporary reductions.
+[Surface evaluation and dispatch](../cut_cross_entropy/leviathan/jtok.py)
+
+**(c) Backward.** Here `Δ` is the incoming update, `s` the learned vector
+and `λ` the JTok-M residual scale. For incoming surface gradient `G`, each
+selected expert receives `πₑ G`. The scalar `dot(G, uₑ)` differentiates its
+weight, with the selected indices held fixed. The coordinate transform
+propagates its seed gradient back to the shared gather, where the two
+contributions add before scattering to the codebooks.
+[Leviathan backward](../cut_cross_entropy/leviathan/backward_kernels.py)
+
+The final band identifies experiments. On supported wide geometries,
+`JTOK_SPARSE_COEFF_UPDATES` and `JTOK_COMPACT_SPLINE_VJP` are mutually
+exclusive. The compact derivative requires a canonical uniform knot grid.
+`JTOK_PROJECTION_SPLIT` uses extra partial reductions and
+`JTOK_ROUTE_VJP_FACTOR` reuses contractions. Compare each switch separately
+against the default on the target shape, recording step time, peak memory
+and gradient error. [Route factorization study](JTOK_ROUTE_VJP_FACTORIZATION_HYPOTHESIS.md)
+
+</details>
+
 ## Dispatch contract
 
 `backend="torch"` is the reference implementation. `backend="triton"` is a

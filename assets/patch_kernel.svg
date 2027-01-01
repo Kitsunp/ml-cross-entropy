@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1050" viewBox="0 0 1800 1050" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="patch-kernel-title patch-kernel-desc">
+  <title id="patch-kernel-title">Patch Training inside Cut Cross Entropy</title>
+  <desc id="patch-kernel-desc">Pool valid input embeddings and clean coordinates separately. One hidden row predicts four future slots with labels 1, 1, 3 and an ignored slot. Two copies of class 1 contribute twice to both the loss and its gradient. Small fixed widths fuse class counts into the dense gradient. Larger widths apply a separate indexed correction. Token training can retain the same slot capacity.</desc>
+  <defs>
+    <marker id="patch-kernel-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#59616a"/>
+    </marker>
+    <style>
+      .title { font: 700 34px Georgia, serif; fill: #222a31; }
+      .subtitle { font: 18px Arial, sans-serif; fill: #5e6872; }
+      .panel-title { font: 700 25px Georgia, serif; fill: #222a31; }
+      .section { font: 700 16px Arial, sans-serif; letter-spacing: .7px; fill: #626e7a; }
+      .label { font: 18px Arial, sans-serif; fill: #354554; }
+      .small { font: 16px Arial, sans-serif; fill: #465461; }
+      .bold { font: 700 17px Arial, sans-serif; fill: #2e4255; }
+      .math { font: italic 23px Georgia, serif; fill: #fff; }
+      .formula { font: italic 20px Georgia, serif; fill: #273846; }
+      .mono { font: 17px "Courier New", monospace; fill: #273846; }
+      .white { fill: #fff; }
+      .flow { stroke: #59616a; stroke-width: 2.6; fill: none; marker-end: url(#patch-kernel-arrow); }
+      .guide { stroke: #98a6b3; stroke-width: 2; fill: none; stroke-dasharray: 7 5; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1800" height="1050" fill="#fff"/>
+  <text x="900" y="46" text-anchor="middle" class="title">Patch Training inside Cut Cross Entropy</text>
+  <text x="900" y="78" text-anchor="middle" class="subtitle">R hidden rows · D features · V vocabulary classes · K reserved target slots per row · mean cross-entropy with unit weights</text>
+
+  <!-- Panel 1. Pool the current patch -->
+  <rect x="30" y="110" width="560" height="830" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="310" y="150" text-anchor="middle" class="panel-title">(a) Pool the current patch</text>
+  <text x="310" y="180" text-anchor="middle" class="section">FOUR INPUT SLOTS · THREE VALID · TWO CLEAN</text>
+  <text x="65" y="245" text-anchor="start" class="label">Embedding</text>
+  <text x="65" y="303" text-anchor="start" class="label">Coordinate</text>
+  <rect x="193" y="216" width="86" height="46" rx="3" fill="#eda336"/>
+  <text x="236" y="245" text-anchor="middle" class="bold">e₀</text>
+  <rect x="284" y="216" width="86" height="46" rx="3" fill="#8b729f"/>
+  <text x="327" y="245" text-anchor="middle" class="bold white">mask</text>
+  <rect x="375" y="216" width="86" height="46" rx="3" fill="#eda336"/>
+  <text x="418" y="245" text-anchor="middle" class="bold">e₂</text>
+  <rect x="466" y="216" width="86" height="46" rx="3" fill="#e2e7ec"/>
+  <text x="509" y="245" text-anchor="middle" class="label">pad</text>
+  <rect x="193" y="274" width="86" height="46" rx="3" fill="#3f82b7"/>
+  <text x="236" y="303" text-anchor="middle" class="bold white">q₀</text>
+  <rect x="284" y="274" width="86" height="46" rx="3" fill="#e2e7ec"/>
+  <text x="327" y="303" text-anchor="middle" class="label">–</text>
+  <rect x="375" y="274" width="86" height="46" rx="3" fill="#3f82b7"/>
+  <text x="418" y="303" text-anchor="middle" class="bold white">q₂</text>
+  <rect x="466" y="274" width="86" height="46" rx="3" fill="#e2e7ec"/>
+  <text x="509" y="303" text-anchor="middle" class="label">–</text>
+  <text x="310" y="350" text-anchor="middle" class="small">The mask vector m replaces one valid embedding.</text>
+  <path d="M260 365 L190 392" class="flow"/>
+  <path d="M360 365 L430 392" class="flow"/>
+  <rect x="56" y="394" width="245" height="93" rx="8" fill="#555d66"/>
+  <rect x="319" y="394" width="245" height="93" rx="8" fill="#555d66"/>
+  <text x="178" y="430" text-anchor="middle" class="math">x = (e₀ + m + e₂) / 3</text>
+  <text x="178" y="464" text-anchor="middle" class="small white">All valid input slots</text>
+  <text x="441" y="430" text-anchor="middle" class="math">q = (q₀ + q₂) / 2</text>
+  <text x="441" y="464" text-anchor="middle" class="small white">Only clean valid slots</text>
+  <path d="M178 488 L240 530" class="flow"/>
+  <path d="M441 488 L380 530" class="flow"/>
+  <rect x="94" y="532" width="432" height="81" rx="8" fill="#8b729f"/>
+  <text x="310" y="565" text-anchor="middle" class="math">Causal model</text>
+  <text x="310" y="593" text-anchor="middle" class="label white">Use x and, when enabled, clean geometry q</text>
+  <path d="M230 614 L179 658" class="flow"/>
+  <rect x="69" y="660" width="192" height="90" fill="#f1dfbb"/>
+  <rect x="69" y="686" width="192" height="39" fill="#eda336"/>
+  <text x="165" y="713" text-anchor="middle" class="math">Hᵢ</text>
+  <rect x="359" y="660" width="192" height="90" fill="#aebbc8"/>
+  <rect x="424" y="660" width="62" height="90" fill="#3f82b7"/>
+  <text x="455" y="713" text-anchor="middle" class="math">Cᵀᵥ</text>
+  <text x="310" y="712" text-anchor="middle" class="formula">×</text>
+  <text x="140" y="777" text-anchor="middle" class="small">H [R × D]</text>
+  <text x="480" y="777" text-anchor="middle" class="small">Cᵀ [D × V]</text>
+  <path d="M237 751 L275 805" class="flow"/>
+  <path d="M383 751 L345 805" class="flow"/>
+  <rect x="88" y="807" width="444" height="100" rx="9" fill="#555d66"/>
+  <text x="310" y="847" text-anchor="middle" class="math">zᵢ = Hᵢ Cᵀ + b</text>
+  <text x="310" y="882" text-anchor="middle" class="label white">One distribution for the next patch</text>
+
+  <!-- Panel 2. Share the normalizer -->
+  <rect x="620" y="110" width="560" height="830" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="900" y="150" text-anchor="middle" class="panel-title">(b) Share the normalizer</text>
+  <text x="900" y="180" text-anchor="middle" class="section">ONE ROW · FOUR CLASSES · FOUR FUTURE SLOTS</text>
+  <rect x="674" y="206" width="452" height="65" rx="8" fill="#555d66"/>
+  <text x="900" y="247" text-anchor="middle" class="math">L = logsumexpᵥ zᵥ, pᵥ = exp(zᵥ − L)</text>
+  <text x="652" y="315" text-anchor="start" class="label">Class ID</text>
+  <text x="652" y="368" text-anchor="start" class="label">Probability</text>
+  <rect x="780" y="288" width="86" height="42" rx="3" fill="#e2e7ec"/>
+  <text x="823" y="315" text-anchor="middle" class="bold">0</text>
+  <rect x="871" y="288" width="86" height="42" rx="3" fill="#e2e7ec"/>
+  <text x="914" y="315" text-anchor="middle" class="bold">1</text>
+  <rect x="962" y="288" width="86" height="42" rx="3" fill="#e2e7ec"/>
+  <text x="1005" y="315" text-anchor="middle" class="bold">2</text>
+  <rect x="1053" y="288" width="86" height="42" rx="3" fill="#e2e7ec"/>
+  <text x="1096" y="315" text-anchor="middle" class="bold">3</text>
+  <rect x="780" y="341" width="86" height="42" rx="3" fill="#dce9f3"/>
+  <text x="823" y="368" text-anchor="middle" class="bold">0.10</text>
+  <rect x="871" y="341" width="86" height="42" rx="3" fill="#3f82b7"/>
+  <text x="914" y="368" text-anchor="middle" class="bold white">0.50</text>
+  <rect x="962" y="341" width="86" height="42" rx="3" fill="#dce9f3"/>
+  <text x="1005" y="368" text-anchor="middle" class="bold">0.15</text>
+  <rect x="1053" y="341" width="86" height="42" rx="3" fill="#3f82b7"/>
+  <text x="1096" y="368" text-anchor="middle" class="bold white">0.25</text>
+  <path d="M914 384 L823 440" class="flow"/>
+  <path d="M914 384 L914 440" class="flow"/>
+  <path d="M1096 384 L1005 440" class="flow"/>
+  <text x="652" y="470" text-anchor="start" class="label">Future label</text>
+  <text x="652" y="525" text-anchor="start" class="label">Slot NLL</text>
+  <rect x="780" y="443" width="86" height="42" rx="3" fill="#4da565"/>
+  <text x="823" y="470" text-anchor="middle" class="bold white">1</text>
+  <rect x="871" y="443" width="86" height="42" rx="3" fill="#4da565"/>
+  <text x="914" y="470" text-anchor="middle" class="bold white">1</text>
+  <rect x="962" y="443" width="86" height="42" rx="3" fill="#4da565"/>
+  <text x="1005" y="470" text-anchor="middle" class="bold white">3</text>
+  <rect x="1053" y="443" width="86" height="42" rx="3" fill="#e2e7ec"/>
+  <text x="1096" y="470" text-anchor="middle" class="label">–</text>
+  <rect x="780" y="498" width="86" height="42" rx="3" fill="#dceddf"/>
+  <text x="823" y="525" text-anchor="middle" class="bold">ln 2</text>
+  <rect x="871" y="498" width="86" height="42" rx="3" fill="#dceddf"/>
+  <text x="914" y="525" text-anchor="middle" class="bold">ln 2</text>
+  <rect x="962" y="498" width="86" height="42" rx="3" fill="#dceddf"/>
+  <text x="1005" y="525" text-anchor="middle" class="bold">ln 4</text>
+  <rect x="1053" y="498" width="86" height="42" rx="3" fill="#e2e7ec"/>
+  <text x="1096" y="525" text-anchor="middle" class="bold">0</text>
+  <path d="M900 541 L900 572" class="flow"/>
+  <rect x="663" y="574" width="474" height="82" rx="8" fill="#4da565"/>
+  <text x="900" y="607" text-anchor="middle" class="math">(ln 2 + ln 2 + ln 4) / 3 ≈ 0.9242</text>
+  <text x="900" y="635" text-anchor="middle" class="label white">Three valid targets · one ignored slot</text>
+  <rect x="648" y="681" width="504" height="230" rx="10" fill="#fff" stroke="#98a6b3" stroke-dasharray="8 7" stroke-width="2"/>
+  <text x="900" y="713" text-anchor="middle" class="section">REDUCE ACROSS ALL ROWS</text>
+  <text x="900" y="746" text-anchor="middle" class="label">N = Σᵢ nᵢ     ·     nᵢ counts valid slots in row i</text>
+  <rect x="676" y="765" width="448" height="57" rx="7" fill="#555d66"/>
+  <text x="900" y="801" text-anchor="middle" class="math">Loss = Σ valid slot NLLs / max(N, 1)</text>
+  <rect x="673" y="842" width="192" height="48" rx="6" fill="#bd665c"/>
+  <text x="769" y="872" text-anchor="middle" class="small white">FP32 LSE [R]</text>
+  <rect x="876" y="842" width="252" height="48" rx="6" fill="#bd665c"/>
+  <text x="1002" y="872" text-anchor="middle" class="small white">FP32 target scores [R × K]</text>
+
+  <!-- Panel 3. Count repeated labels -->
+  <rect x="1210" y="110" width="560" height="830" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="1490" y="150" text-anchor="middle" class="panel-title">(c) Count repeated labels</text>
+  <text x="1490" y="180" text-anchor="middle" class="section">LOGIT GRADIENT FOR THE SAME ROW</text>
+  <text x="1490" y="218" text-anchor="middle" class="small">h counts each vocabulary ID among the valid labels.</text>
+  <text x="1245" y="263" text-anchor="start" class="formula">n p</text>
+  <text x="1245" y="318" text-anchor="start" class="formula">−  h</text>
+  <text x="1245" y="383" text-anchor="start" class="formula">3 G</text>
+  <rect x="1345" y="236" width="92" height="42" rx="3" fill="#e0eaf2"/>
+  <text x="1391" y="263" text-anchor="middle" class="bold">0.30</text>
+  <rect x="1442" y="236" width="92" height="42" rx="3" fill="#b6d4e9"/>
+  <text x="1488" y="263" text-anchor="middle" class="bold">1.50</text>
+  <rect x="1539" y="236" width="92" height="42" rx="3" fill="#e0eaf2"/>
+  <text x="1585" y="263" text-anchor="middle" class="bold">0.45</text>
+  <rect x="1636" y="236" width="92" height="42" rx="3" fill="#b6d4e9"/>
+  <text x="1682" y="263" text-anchor="middle" class="bold">0.75</text>
+  <rect x="1345" y="291" width="92" height="42" rx="3" fill="#e2e7ec"/>
+  <text x="1391" y="318" text-anchor="middle" class="bold">0</text>
+  <rect x="1442" y="291" width="92" height="42" rx="3" fill="#4da565"/>
+  <text x="1488" y="318" text-anchor="middle" class="bold white">2</text>
+  <rect x="1539" y="291" width="92" height="42" rx="3" fill="#e2e7ec"/>
+  <text x="1585" y="318" text-anchor="middle" class="bold">0</text>
+  <rect x="1636" y="291" width="92" height="42" rx="3" fill="#4da565"/>
+  <text x="1682" y="318" text-anchor="middle" class="bold white">1</text>
+  <path d="M1245 345 H1730" stroke="#73818d" stroke-width="1.8"/>
+  <rect x="1345" y="356" width="92" height="42" rx="3" fill="#3f82b7"/>
+  <text x="1391" y="383" text-anchor="middle" class="bold white">0.30</text>
+  <rect x="1442" y="356" width="92" height="42" rx="3" fill="#bd665c"/>
+  <text x="1488" y="383" text-anchor="middle" class="bold white">−0.50</text>
+  <rect x="1539" y="356" width="92" height="42" rx="3" fill="#3f82b7"/>
+  <text x="1585" y="383" text-anchor="middle" class="bold white">0.45</text>
+  <rect x="1636" y="356" width="92" height="42" rx="3" fill="#bd665c"/>
+  <text x="1682" y="383" text-anchor="middle" class="bold white">−0.25</text>
+  <path d="M1490 399 L1490 428" class="flow"/>
+  <rect x="1274" y="430" width="432" height="73" rx="8" fill="#555d66"/>
+  <text x="1490" y="461" text-anchor="middle" class="math">G = (n p − h) / N</text>
+  <text x="1490" y="488" text-anchor="middle" class="small white">Here n = N = 3 and the four entries sum to zero.</text>
+  <path d="M1425 504 L1359 541" class="flow"/>
+  <path d="M1555 504 L1621 541" class="flow"/>
+  <rect x="1241" y="543" width="237" height="112" rx="9" fill="#eef4f7" stroke="#6d9bbf" stroke-width="1.8"/>
+  <rect x="1502" y="543" width="237" height="112" rx="9" fill="#eef4f7" stroke="#6d9bbf" stroke-width="1.8"/>
+  <text x="1359" y="573" text-anchor="middle" class="bold">K ≤ 4 · fused</text>
+  <text x="1621" y="573" text-anchor="middle" class="bold">K &gt; 4 · indexed</text>
+  <text x="1359" y="605" text-anchor="middle" class="small">Subtract each count</text>
+  <text x="1359" y="630" text-anchor="middle" class="small">once before casting G.</text>
+  <text x="1621" y="605" text-anchor="middle" class="small">Add a sparse correction</text>
+  <text x="1621" y="630" text-anchor="middle" class="small">for each valid slot.</text>
+  <path d="M1359 656 L1425 689" class="flow"/>
+  <path d="M1621 656 L1555 689" class="flow"/>
+  <rect x="1250" y="691" width="480" height="60" rx="7" fill="#3f82b7"/>
+  <text x="1490" y="729" text-anchor="middle" class="formula white">dH = G C     ·     dC = Gᵀ H     ·     db = Σᵢ Gᵢ</text>
+  <rect x="1244" y="775" width="492" height="139" rx="10" fill="#fff" stroke="#98a6b3" stroke-dasharray="8 7" stroke-width="2"/>
+  <text x="1490" y="805" text-anchor="middle" class="section">TOKEN PHASE WITH THE SAME SLOT WIDTH</text>
+  <rect x="1329" y="823" width="77" height="40" rx="3" fill="#4da565"/>
+  <text x="1367.5" y="849" text-anchor="middle" class="bold white">y</text>
+  <rect x="1411" y="823" width="77" height="40" rx="3" fill="#e2e7ec"/>
+  <text x="1449.5" y="849" text-anchor="middle" class="label">–</text>
+  <rect x="1493" y="823" width="77" height="40" rx="3" fill="#e2e7ec"/>
+  <text x="1531.5" y="849" text-anchor="middle" class="label">–</text>
+  <rect x="1575" y="823" width="77" height="40" rx="3" fill="#e2e7ec"/>
+  <text x="1613.5" y="849" text-anchor="middle" class="label">–</text>
+  <text x="1490" y="892" text-anchor="middle" class="label">Effective K = 1 · one active slot, three ignored</text>
+
+  <!-- Legend -->
+  <rect x="30" y="962" width="1740" height="65" rx="10" fill="#f4f6f7" stroke="#d8dfe5"/>
+  <rect x="57" y="984" width="23" height="21" fill="#eda336"/>
+  <text x="90" y="1001" text-anchor="start" class="small">hidden row</text>
+  <rect x="207" y="984" width="23" height="21" fill="#8b729f"/>
+  <text x="240" y="1001" text-anchor="start" class="small">mask or model</text>
+  <rect x="390" y="984" width="23" height="21" fill="#4da565"/>
+  <text x="423" y="1001" text-anchor="start" class="small">target or loss</text>
+  <rect x="555" y="984" width="23" height="21" fill="#3f82b7"/>
+  <text x="588" y="1001" text-anchor="start" class="small">projection</text>
+  <rect x="688" y="984" width="23" height="21" fill="#bd665c"/>
+  <text x="721" y="1001" text-anchor="start" class="small">statistic or negative value</text>
+  <text x="1741" y="1001" text-anchor="end" class="label">Pool the current inputs. Align clean future labels upstream with shift = 0.</text>
+</svg>

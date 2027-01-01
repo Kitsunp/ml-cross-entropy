@@ -1,5 +1,26 @@
 # CuTe PolyNorm and fused dropout
 
+[![PolyNorm forward and backward kernels beside the independent paired SiameseNorm operator](../assets/normalization_kernels.svg)](../assets/normalization_kernels.svg)
+
+<details>
+<summary>Panels (a) and (b) · Powers, scaling and gradients</summary>
+
+Each row has $D$ features. Panel (a) traces one row through three powers and
+their FP32 inverse norms. The row scale $c$ is one unless the sixth-moment
+sum triggers rescaling. The storage order of the three scalar coefficients
+is $[w_3,w_2,w_1]$. The dropout multiplier $M$ is one when disabled.
+
+Panel (b) reconstructs each power and replays the same mask from the Philox
+state. The vector–Jacobian product $u_k$ here is the derivative with respect
+to the **power** $v_k$. The power rule and the factor $1/c$ then map it back
+to the input. Parameter partials sum across features first and across rows
+second. The figure shows the ordinary CuTe branches with no exclusive logits.
+
+Panels (c) and (d) describe a separate [SiameseNorm operator](siamesenorm.md).
+The two pairs of panels use independent inputs and parameters.
+
+</details>
+
 ## Scope and FP8 boundary
 
 The default CuTe entry point implements only `PolyNorm`. It does not absorb

@@ -1,71 +1,85 @@
-# MiLe Loss in Cut Cross Entropy
+# MiLe loss in Cut Cross Entropy
 
-[MiLe Loss](https://aclanthology.org/2024.findings-naacl.18/) reweights the
-next-token cross-entropy of each valid token using the entropy of the model's
-current prediction. The CCE implementation keeps the released method's two
-important operational details: the weights are normalized to mean one and are
-detached from autograd.
+[MiLe Loss](https://aclanthology.org/2024.findings-naacl.18/) uses predictive
+entropy to assign a weight to each valid next-token loss. CCE detaches the
+weights and normalizes them to mean one. This fork also supports independent
+populations and an optional lower bound on effective sample size (ESS).
 
-![MiLe kernel data flow](../assets/mile_kernel.svg)
+See the [research note](mile-research.md) for the derivation and experiments
+and the [implementation history](history/README.md) for changes by commit.
 
-## How to read the diagram
+[![Three panels show streaming CCE statistics, per-population MiLe normalization with an optional ESS floor, and the weighted backward pass](../assets/mile_kernel.svg)](../assets/mile_kernel.svg)
 
-$N$ is the number of valid tokens after shift, padding, and `ignore_index`
-filtering; $V$ is the vocabulary size. Subscript $n$ selects a token block and
-subscript $v$ selects a vocabulary tile.
+<details>
+<summary>How two weights become 0.5 and 1.5</summary>
 
-- **Panel (a)** is still the ordinary blockwise CCE forward. Each temporary
-  $z_{nv}$ tile lives in registers. While vocabulary tiles stream through the
-  program, CCE reduces them into three FP32 values per valid token:
-  $\mathrm{LSE}_n$, $m_n=\mathbb E_{p_n}[z_n]$, and
-  $\mathrm{NLL}_n$.
-- **Panel (b)** is the MiLe-specific post-processing.
-  $\mathrm{LSE}_n-m_n$ gives the predictive entropy, the entropy produces
-  a raw weight $a_n$, and the global
-  mean makes the final weights average to one. The two blue boxes are execution
-  strategies for the same formula, not two different objectives.
-- **Panel (c)** is CCE backward. It reconstructs one logit tile, forms the usual
-  cross-entropy gradient, loads one saved scalar $w_n$, and multiplies the whole
-  token row by it before accumulating $\mathrm dE$ and $\mathrm dC$.
+- **Panel (a)** streams a token block $n$ against vocabulary tile $v$. CCE
+  retains compact FP32 statistics after reducing across the vocabulary.
+- **Panel (b)** uses entropy to weight each token. The NLL bypasses the
+  weight calculation. It enters only the final product. Each population
+  has its own normalizer and optional projection coefficient.
+- **Panel (c)** recomputes one logit tile and multiplies its gradient by
+  the saved weight. The illustration omits bias and soft-capping.
 
-The long $\mathrm{NLL}_n$ route in panel (b) is intentionally separate from weight
-normalization: NLL does not determine the weight. It meets the detached weight
-only at the final product $w_n\mathrm{NLL}_n$.
+### Worked example
 
-## Objective
+Consider three valid tokens with entropies 0, 8 and 4 nats and
+`mile_gamma=1`. The first two share a population. Their raw weights 1 and 9
+become 0.2 and 1.8. The other population contains only one token, so its raw
+weight 5 becomes 1. A floor of 0.8 on **relative** ESS moves the first pair
+to 0.5 and 1.5, preserving its sum of 2. The singleton keeps weight 1.
 
-For valid token $i$, logits $z_i$, probabilities $p_i$, and target $y_i$:
+</details>
+
+## Token objective
+
+Let $N$ be the number of valid tokens, $p_i$ the softmax of logits $z_i$,
+and $y_i$ the target. Without `mile_group_mask` all valid tokens form one
+population. With the mask, $G_i$ contains valid tokens with the same boolean
+value as token $i$. Within each nonempty population,
 
 $$
 \begin{aligned}
-H_i &= \mathrm{logsumexp}(z_i)-\sum_j p_{ij}z_{ij}, \\
+H_i &= \operatorname{logsumexp}(z_i)-\sum_j p_{ij}z_{ij}, \\
 a_i &= (1+H_i)^\gamma, \\
-w_i &= \mathrm{stop\_gradient}\!\left(\frac{a_i}{\mathrm{mean}_{k\in\mathcal V}(a_k)}\right), \\
-\mathcal L_{\mathrm{MiLe}} &= \mathrm{mean}_{i\in\mathcal V}\!\left(-w_i\log p_{i,y_i}\right),
+u_i &= \frac{|G_i|a_i}{\sum_{k\in G_i}a_k}.
 \end{aligned}
 $$
 
-where $\mathcal V$ is the set of valid tokens. The normalization preserves
-$\mathrm{mean}_{i\in\mathcal V}(w_i)=1$, so MiLe changes the allocation
-of gradient across tokens rather than deliberately increasing the average loss
-scale. The stop-gradient does **not** remove the effect of the weight:
+The default weight is $w_i=u_i$. For `mile_min_ess_fraction` equal to
+$\rho>0$, CCE limits concentration **within each population**. For a group
+$G$ of size $n$, it moves the weights toward one just enough to satisfy
 
 $$
-\frac{\partial \mathcal L_{\mathrm{MiLe}}}{\partial\theta}
-= \mathrm{mean}_{i\in\mathcal V}\!\left(
-w_i\frac{\partial\mathrm{CE}_i}{\partial\theta}
-\right).
+\operatorname{ESS}_G(w)=
+\frac{(\sum_{i\in G} w_i)^2}{\sum_{i\in G} w_i^2}
+\ \ge\ \rho n.
 $$
 
-It only removes the additional `CE_i * dw_i/dtheta` term. Weights are recomputed
-from the current model on every forward pass and then treated as constants for
-that backward pass.
+The projected weights have the form $w_i=1+\alpha_G(u_i-1)$ with
+$0\le\alpha_G\le1$. A group already meeting the bound keeps its weights.
+At $\rho=1$ all weights are one. At $\rho=0$ the token kernels skip the
+sum-of-squares reduction entirely. Two sufficient tests let the implementation skip that same reduction for
+a positive floor. Either $\rho N\le1$ or
+$\rho\le4R/(1+R)^2$ with $R=(1+\log V)^\gamma$. The former uses the
+minimum ESS of one in a nonempty group. The latter uses the bounded ratio
+of the largest to the smallest raw weight. At $\rho=1$, a separate shortcut
+assigns unit weights directly without the general power or second moment.
 
-For $\gamma>0$, higher-entropy tokens receive a larger weight relative to
-lower-entropy tokens in the same valid-token batch. Because the weight is
-detached, this is an allocation rule for the CE gradient; it is not a direct
-entropy-minimization gradient. At $\gamma=0$, every normalized weight is one and
-the objective reduces to ordinary CCE.
+The mean-reduced objective and its gradient use the same detached weights.
+
+$$
+\begin{aligned}
+\mathcal L &= \frac{1}{N}\sum_i
+\operatorname{stopgrad}(w_i)\,(-\log p_{i,y_i}), \\
+\nabla_\theta\mathcal L &= \frac{1}{N}\sum_i
+w_i\,\nabla_\theta\mathrm{CE}_i.
+\end{aligned}
+$$
+
+Every group contributes its count to the sum of weights. Its contribution
+to the loss and gradient also depends on the individual cross-entropies and
+derivatives. At $\gamma=0$ every weight is one.
 
 ## CCE execution path
 
@@ -92,13 +106,20 @@ No probability or full-logit matrix is stored.
 
 ### Numerical contract at extreme values
 
-The fused weight path enforces the analytical entropy interval
-$0 \leq H_i \leq \log(V)$. This prevents finite but extreme LSE and
-mean-logit values from overflowing their subtraction and cannot change an
-exact entropy value. The `gamma=1` pretraining path keeps its two-launch
-multi-block schedule. Other exponents normalize in log space after subtracting
-the largest observed `log(1 + H)`, so neither the power nor its reduction can
-overflow before the common scale cancels.
+The token kernel clips the entropy estimate to $[0,\log V]$, where $V$ is
+the global vocabulary size. The bounded `gamma=1` path uses $1+H$ directly.
+For general powers, let $b_i=\log(1+H_i)$. Each nonempty group uses
+
+$$
+q_i=\exp\!\left(\gamma\left[b_i-\max_{j\in G_i}b_j\right]\right).
+$$
+
+The common factor cancels in normalization. Each group's largest $q_i$ is
+one, so a large exponent in another group cannot erase this group's entire
+weight sum. Each group also gets its own FP32 sum. For instance, subtracting
+1 from the FP32 sum of 1 and $10^{-8}$ would lose the smaller contribution.
+This protection assumes finite input statistics. Clipping cannot repair a
+NaN produced upstream.
 
 For `reduction="mean"`, CCE evaluates `(NLL / valid_tokens) * weight` before
 the final sum. Scaling before multiplication preserves a finite mean when an
@@ -113,34 +134,37 @@ backward without a host synchronization.
 
 ## Fused MiLe weight kernels
 
-The token-wise post-processing has two execution paths:
-
-- **Up to 16,384 valid tokens:** one Triton program computes entropy, raw
-  weights, the global weight reduction, normalization, and weighted NLL.
-- **More than 16,384 valid tokens:** `gamma=0/1` uses a bounded-block weight/sum
-  kernel followed by normalization. General exponents first find the global
-  `log(1 + H)` maximum, then use the same bounded normalized reduction.
-
-The valid-token count is a runtime value, so different padding counts do not
-compile one kernel per exact token count. Only the power-of-two block shape and
-the specialized gamma mode affect compilation. $\gamma=0$ and $\gamma=1$ avoid a
-general power operation; other values use
-$\exp\!\left[\gamma\log(1+H)\right]$.
+For up to 16,384 valid tokens, one Triton program computes the statistics,
+normalizes weights and writes the weighted NLL. Larger vectors use blocks
+of 256 tokens. For $\gamma=0$ or $1$, one launch accumulates sums and one
+normalizes the loss. General exponents first reduce the log-base maxima.
+The grouping and ESS options reuse these launches. A fixed ESS fraction
+avoids introducing new compile-time specializations as training progresses.
 
 ## Memory contract
 
-Besides the state already required by CCE, MiLe retains compact FP32 vectors:
+The token path uses FP32 vectors for the mean logit, detached weight and
+weighted loss. Only the weight vector is needed by backward in addition to
+ordinary CCE state. The compiled boundary can pad saved rows to the capacity
+determined by the shifted input shape. A supplied group mask also takes one
+boolean per input position and may be compacted to valid rows.
 
-```text
-mean_logit:  O(valid tokens)
-mile_weight: O(valid tokens), saved for backward
-token_loss:  O(valid tokens), transient until reduction
-```
+The multi-block kernels share **one zero-initialized buffer of 1–7 four-byte
+slots**. Maxima, weight sums and optional second moments use FP32.
 
-The multi-block path uses one FP32 scalar for the weight sum and, for a general
-exponent, one scalar for the log-weight maximum. It does not allocate
-`O(tokens x vocabulary)` storage. Setting `mile_enabled=False`
-keeps the ordinary CCE path and does not request the MiLe mean-logit statistic.
+| Token populations | Sums and count | Extra for active ESS | Extra for general powers |
+| --- | ---: | ---: | ---: |
+| One | 1 | 1 | 1 |
+| Two | 3 | 2 | 2 |
+
+Two populations store two independent sums and one int32 count. Subtracting
+that count from $N$ before conversion to FP32 preserves a singleton even
+above $2^{24}$ rows. Uniform weights skip grouping.
+General powers reuse the weight vector for log bases. The log maxima
+occupy the final slots of the shared reduction buffer.
+Requesting the unweighted NLL metric adds a scalar. No step allocates a
+token-by-vocabulary matrix. With `mile_enabled=False` ordinary CCE skips
+the mean-logit statistic.
 
 ## Usage
 
@@ -158,9 +182,39 @@ loss = linear_cross_entropy(
 )
 ```
 
-MiLe can be combined with mu loss by setting both explicit flags. Padding and
-`ignore_index` entries do not participate in the weight mean. MiLe is supported
-by CCE implementations and is intentionally rejected by `impl="torch_compile"`.
+For [MEAP](meap.md), pass the selected **input** positions to token CCE.
+The mask must be boolean with the same shape and device as `labels`. For
+`shift=1`, position $t$ belongs to the input group at $t$ and predicts the
+clean label at $t+1$. Ignored and out-of-range targets are excluded.
+
+```python
+loss = linear_cross_entropy(
+    embeddings,
+    classifier,
+    labels,
+    shift=1,
+    impl="cce_kahan_full_c",
+    mile_enabled=True,
+    mile_gamma=1.0,
+    mile_group_mask=selected,
+    mile_min_ess_fraction=0.8,  # illustrative, default 0.0
+)
+```
+
+`mile_min_ess_fraction` lies in $[0,1]$. Positive values and
+`mile_group_mask` require **token-level** MiLe. For
+[patch training](patch-training.md), use `mile_group_fraction` instead. It
+accepts detached floating-point membership fractions in $[0,1]$, one per
+hidden row, on the embeddings' device. A row contributes its valid slot
+count split between the two populations. The patch API rejects a positive
+ESS floor. Fractions outside the interval on active rows yield a nonfinite
+objective. Rows with no valid slots contribute nothing.
+
+The chunked [PyTorch reference](../cut_cross_entropy/mile.py) accepts
+`group_mask` and `min_ess_fraction` for token comparisons. Its temporary logit
+block scales with `valid_tokens * chunk_size`. MiLe can be combined with
+[mu loss](mu_loss.md) on the CCE backends. The `impl="torch_compile"`
+backend rejects these extensions.
 
 Setting `return_loss_metrics=True` with `reduction="mean"` returns the loss and
 a dictionary containing `ntp_ce_unweighted`, `mile_reweighting_delta`, and
@@ -183,6 +237,7 @@ comparison is required.
 - CCE integration: [`cut_cross_entropy/cce.py`](../cut_cross_entropy/cce.py)
 - Weighted backward: [`cut_cross_entropy/cce_backward.py`](../cut_cross_entropy/cce_backward.py)
 - Dense and kernel equivalence tests: [`tests/test_cce_mile.py`](../tests/test_cce_mile.py)
+- Population and ESS tests in [`tests/test_mile_population.py`](../tests/test_mile_population.py)
 - Extreme-value tests: [`tests/test_cce_numerical_extremes.py`](../tests/test_cce_numerical_extremes.py)
 - Reproducible probes: [`benchmark/cce_numerical_extremes.py`](../benchmark/cce_numerical_extremes.py),
   [`benchmark/cce_full_extremes.py`](../benchmark/cce_full_extremes.py), and
@@ -191,6 +246,11 @@ comparison is required.
 The tests cover gamma values `0`, `0.5`, `1`, and `2`; both kernel-size paths;
 bias, soft-capping, shift, padding/ignore entries, reductions, returned LSE, and
 forward/backward agreement with a dense formulation.
+
+### Historical numerical baseline
+
+These results predate population-local maxima and ESS projection. They do
+not measure the cost or training effect of either change.
 
 The numerical-hardening run used an RTX 5090, PyTorch `2.13.0+cu130`, CUDA
 `13.0`, and Triton `3.7.1`. The production-like compiled profile used BF16,
@@ -211,5 +271,5 @@ Reproduce the checks without changing library compile flags:
 PYTHONPATH=. python benchmark/cce_numerical_extremes.py --steps 500
 PYTHONPATH=. python benchmark/cce_full_extremes.py --steps 500
 PYTHONPATH=. python benchmark/cce_compile_extreme_profile.py --steps 500
-PYTHONPATH=. python -m pytest -q tests/test_cce_numerical_extremes.py tests/test_cce_mile.py tests/test_cce_compile.py
+PYTHONPATH=. python -m pytest -q tests/test_cce_numerical_extremes.py tests/test_cce_mile.py tests/test_mile_population.py tests/test_cce_compile.py
 ```

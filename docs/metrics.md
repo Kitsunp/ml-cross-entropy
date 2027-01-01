@@ -5,6 +5,37 @@ CCE/MiLe and Top-1/3/5 sufficient statistics without another vocabulary
 projection or dense logits. CUDA uses one Triton kernel with one warp. Other
 devices have a Torch reference; ordinary CCE forwards do not invoke it.
 
+[![Vocabulary tiles, packed ranking keys, the eleven input totals and an example of pooled perplexity](../assets/metrics_kernel.svg)](../assets/metrics_kernel.svg)
+
+<details>
+<summary>How Top-k and perplexity are combined</summary>
+
+**(a) Rank the same logits.** IDs 1 and 4 tie at score 4. The smaller ID
+wins because the low bits encode the complemented ID. Target 4 contributes
+`[0, 1, 1, 1, 0]` to the five counters. The diagram shows the decoded
+IDs of real candidates. The [ranking kernel](../cut_cross_entropy/cce_lse_forward.py)
+merges sorted keys, excludes empty and nonfinite sentinels from hits and
+flags valid targets on rows with nonfinite logits. It can use 32-bit keys
+for FP16 or BF16 embeddings with at most 65,536 classes, no softcap and
+absent or same-dtype bias. Otherwise global winners use 64-bit keys.
+
+**(b) Finalize once.** For native CCE, request `return_loss_metrics=True`
+with mean reduction and an unsharded vocabulary for Top-k. Set
+`return_topk=3` for ranks 1 and 3, `5` or `True` to include rank 5, or
+`False` to disable ranking. The [finalizer](../cut_cross_entropy/metrics.py)
+copies the 11 totals and appends 4 token statistics, 4 patch statistics
+and 3 accuracies. Here `C` and `M` are sums of unweighted CE and the MiLe
+objective. Each phase uses its own valid-target count.
+
+**(c) Pool in log space.** One target at CE `ln(2)` and three at `ln(8)`
+give `exp((ln(2) + 3 ln(8)) / 4) ≈ 5.657`. Averaging the two perplexities
+gives 5, and weighting those perplexities by token count gives 6.5.
+Exponentiate only after averaging the token losses.
+
+</details>
+
+## Accumulation and reporting
+
 For valid target count `N`, accumulate `N * ntp_ce_unweighted` and
 `N * (ntp_ce_unweighted + mile_reweighting_delta)` over microbatches. Exclude
 mu-loss and other auxiliary losses. Accumulate the existing `topk_counts`

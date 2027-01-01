@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 806" width="1360" height="806" role="img" aria-labelledby="embedding-kernels-title embedding-kernels-desc">
+<title id="embedding-kernels-title">Embeddings, normalization and patch training</title>
+<desc id="embedding-kernels-desc">49 commits · 46 on main · 3 on side branches. Each row is a topic. Positions 52 to 100 follow reverse topological order. Circles belong to main and diamonds mark side branches. The accompanying tables describe every commit.</desc>
+<style>
+  .heading { font: 700 34px Georgia, serif; fill: #222a31; }
+  .topic { font: 700 24px Georgia, serif; fill: #273542; }
+  .body { font: 18px Arial, sans-serif; fill: #445463; }
+  .axis { font: 700 16px Arial, sans-serif; fill: #526373; }
+  .label { font: 700 16px Arial, sans-serif; fill: #1468af; letter-spacing: 1px; }
+</style>
+<rect width="1360" height="806" fill="#fff"/>
+<text x="32" y="34" class="label" text-anchor="start">COMMIT HISTORY    /    02</text>
+<text x="32" y="81" class="heading" text-anchor="start">Embeddings, normalization and patch training</text>
+<text x="32" y="121" class="body" text-anchor="start">49 commits · 46 on main · 3 on side branches</text>
+<text x="660" y="34" class="axis" text-anchor="start">COMMIT POSITION</text>
+<circle cx="1056" cy="28" r="5" fill="#1468af"/>
+<text x="1071" y="34" class="body" text-anchor="start">Main</text>
+<path d="M1167,22 l6,6 -6,6 -6,-6 Z" fill="#495866"/>
+<text x="1182" y="34" class="body" text-anchor="start">Side branch</text>
+<path d="M32 152 H1328" stroke="#91a4b6"/>
+<text x="660" y="125" class="axis" text-anchor="middle">52</text>
+<path d="M660 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="768.33" y="125" class="axis" text-anchor="middle">60</text>
+<path d="M768.33 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="903.75" y="125" class="axis" text-anchor="middle">70</text>
+<path d="M903.75 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1039.17" y="125" class="axis" text-anchor="middle">80</text>
+<path d="M1039.17 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1174.58" y="125" class="axis" text-anchor="middle">90</text>
+<path d="M1174.58 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1310" y="125" class="axis" text-anchor="middle">100</text>
+<path d="M1310 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<g id="embedding-kernels-leviathan-dispatch">
+<text x="32" y="191" class="topic" text-anchor="start">Leviathan dispatch</text>
+<text x="32" y="219" class="body" text-anchor="start">Let CUDA launch failures reach the caller.</text>
+<path d="M32 242 H1328" stroke="#dbe3ea"/>
+<path d="M646 197 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="embedding-kernels-0169409f4e2003eb22863860dfdbff66cec8a05b"><title>52 · 0169409 · Add Leviathan embedding kernels, reference fallback and optional NeoLLM integration.</title><circle cx="660" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-24d72ca1fd7401a8b8c45b724915dc539264c615"><title>53 · 24d72ca · Honor configured dtypes, preserve parameter history and separate inference from training.</title><circle cx="673.54" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-45fdb9b43e9232c3a9ad20f4d6412696ab04ec55"><title>54 · 45fdb9b · Route trainable embedding calls through the custom autograd function.</title><circle cx="687.08" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-3395c3d07b597a1853e199e521e8439373b96f0a"><title>55 · 3395c3d · Check the actual parameter dtype without mutating the traced configuration.</title><circle cx="700.62" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-ab84bd975d52080d7a53fba6daa223fc25ddb9f2"><title>56 · ab84bd9 · Premultiply dM by M in the existing buffer, later disabled by default.</title><circle cx="714.17" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-c80a1443fdf1d7edcd90b6aeb573d4a618ea315a"><title>57 · c80a144 · Preserve explicit knot grids through replacement and chunked fallback gradients.</title><circle cx="727.71" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-b3530cebe8f52b84d9e81296b0cc17cf0bbd2542"><title>58 · b3530ce · Load invariant dM and M tiles once outside the seed loop.</title><circle cx="741.25" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-87ece01fba7b222f1261f4deda84e7da3f7815ef"><title>61 · 87ece01 · Merge PR #11 with optional embedding kernels and differentiable dispatch.</title><circle cx="781.88" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-8c31622ddbdb0cc453556c1e3523adb9e4aeb40a"><title>62 · 8c31622 · Merge PR #12 with grid-aware autograd and backward buffer reuse.</title><circle cx="795.42" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-748e5a225756fd99fb157c5962dc3a45bd1c6807"><title>63 · 748e5a2 · Merge PR #13 with hoisted loads for spline-delta gradients.</title><circle cx="808.96" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-7f1340965c6ab32772aeb65124b919ac6dd9a636"><title>64 · 7f13409 · Reapply independent head scheduling to the main lineage for eligible GPUs.</title><circle cx="822.5" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-c085c9f2d178ad32c6b2005faca168ff34f2fd4b"><title>65 · c085c9f · Merge PR #15 with the same tree as the PR #14 branch.</title><circle cx="836.04" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-fea6eda543d63ed3c857757d4758f24a228d572f"><title>66 · fea6eda · Propagate runtime launch errors across the compiler boundary instead of retrying.</title><circle cx="849.58" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-0044bdd93c91a0722184d5e51f863c4c92fbd926"><title>67 · 0044bdd · Test that a simulated forward launch failure reaches the caller.</title><circle cx="863.12" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-38936cc97c90c8525dbac33327a403ad0a9ab952"><title>68 · 38936cc · Normalize compiler file line endings without changing Python behavior.</title><circle cx="876.67" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-30426ed7a50387d361f28962a26207238d18cb7d"><title>69 · 30426ed · Normalize integration test line endings without changing test assertions.</title><circle cx="890.21" cy="197" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-4c92fc5ea4e6caf9277c1a57aa5e770e15f63e88"><title>70 · 4c92fc5 · Merge PR #16 with runtime error propagation and its regression test.</title><circle cx="903.75" cy="197" r="5" fill="#1468af"/></g>
+</g>
+<g id="embedding-kernels-leviathan-head-branch">
+<text x="32" y="281" class="topic" text-anchor="start">Independent head scheduling</text>
+<text x="32" y="309" class="body" text-anchor="start">PR #14 and PR #15 have the same Git tree.</text>
+<path d="M32 332 H1328" stroke="#dbe3ea"/>
+<path d="M646 287 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="embedding-kernels-b7209d62fb0364708f291c2db85c3675d503e74b"><title>59 · b7209d6 · Schedule eligible Blackwell heads independently when gather fusion is disabled.</title><path d="M754.79,281 l6,6 -6,6 -6,-6 Z" fill="#495866"/></g>
+<g id="embedding-kernels-dce8481cf6541c0a7ed47a9728de086abde58211"><title>60 · dce8481 · Merge PR #14 into the dDelta branch outside the main lineage.</title><path d="M768.33,281 l6,6 -6,6 -6,-6 Z" fill="#495866"/></g>
+</g>
+<g id="embedding-kernels-cce-shapes">
+<text x="32" y="371" class="topic" text-anchor="start">CCE shapes and target safety</text>
+<text x="32" y="399" class="body" text-anchor="start">Keep static capacity while filtering invalid targets.</text>
+<path d="M32 422 H1328" stroke="#dbe3ea"/>
+<path d="M646 377 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="embedding-kernels-fff175b56618b39075f45c792b96ea6a57c20021"><title>71 · fff175b · Pad saved rows to static capacity and rebuild compact indices in backward.</title><circle cx="917.29" cy="377" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-b68151a5a78f7929570df2343fe90ee6ce6dc251"><title>72 · b68151a · Merge PR #17 to stabilize compiler shapes across varying ignore masks.</title><circle cx="930.83" cy="377" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-d594a75da93e09a52cf95e0dfb14dc795e715b16"><title>73 · d594a75 · Separate sparse target updates on large uncapped workloads and streamline vocabulary tiles.</title><circle cx="944.38" cy="377" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-1a0eadb69b33885ce5d80f92ad74fb7c10d7300c"><title>74 · 1a0eadb · Merge PR #18 with Blackwell scheduling and staged output embedding sums.</title><circle cx="957.92" cy="377" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-8780ad6412c27b7740bae5cd019beaacda1c8342"><title>75 · 8780ad6 · Guard both target bounds and align target dot products with LSE arithmetic.</title><circle cx="971.46" cy="377" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-282ccfb23e8ac82d5a4a5a9017fb8de54a616f31"><title>76 · 282ccfb · Merge PR #19 with indexed target safety and fused autotuned reductions.</title><circle cx="985" cy="377" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-c85371ceccd486124609ce7e7713a509721b9a01"><title>88 · c85371c · Filter out-of-range labels, clamp negative NLL and stabilize MiLe powers in log space.</title><circle cx="1147.5" cy="377" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-d7d6de3242efaf9e208d04fd5b52b743db2543da"><title>89 · d7d6de3 · Merge PR #24 with bounded entropy and safer valid-row selection.</title><circle cx="1161.04" cy="377" r="5" fill="#1468af"/></g>
+</g>
+<g id="embedding-kernels-polynorm-cute">
+<text x="32" y="461" class="topic" text-anchor="start">PolyNorm stability</text>
+<text x="32" y="489" class="body" text-anchor="start">Rescale extreme rows before computing high moments.</text>
+<path d="M32 512 H1328" stroke="#dbe3ea"/>
+<path d="M646 467 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="embedding-kernels-0b179af8dadd66277534b33ed69c4a0ed2c37f50"><title>77 · 0b179af · Implement CuTe PolyNorm forward, parameter and input gradients, and optional dropout.</title><circle cx="998.54" cy="467" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-18e664cd55952c748bb2d934c0edb98ae1154ff1"><title>78 · 18e664c · Guard alignment, device streams and backward shared memory, skipping inference statistics.</title><circle cx="1012.08" cy="467" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-c7991ec4172b5a92ffe63064b1bcd0edeb368ec5"><title>79 · c7991ec · Merge PR #20 with CuTe PolyNorm and its guarded backward path.</title><circle cx="1025.62" cy="467" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-9f4ad72f41b849c80b1f5d2ba5e1d52b66aabaf2"><title>80 · 9f4ad72 · Expose polynorm_uses_cute so checkpoint routing and execution share one predicate.</title><circle cx="1039.17" cy="467" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-7257eac67c912efd81f2cc987a77795c9ef1cf26"><title>82 · 7257eac · Merge PR #21 with dispatch checks that account for compiler fusion.</title><circle cx="1066.25" cy="467" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-53cfebc6ad7071b18939b155af35bd73fa73c757"><title>90 · 53cfebc · Rescale extreme rows and adjust epsilon separately for each moment.</title><circle cx="1174.58" cy="467" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-f4f80d9f9beb5a85e94f70f2d5baeb117862ebf2"><title>91 · f4f80d9 · Merge PR #25 with overflow protection for CuTe PolyNorm moments.</title><circle cx="1188.12" cy="467" r="5" fill="#1468af"/></g>
+</g>
+<g id="embedding-kernels-cute-mlp-wip">
+<text x="32" y="551" class="topic" text-anchor="start">Experimental CuTe MLP</text>
+<text x="32" y="579" class="body" text-anchor="start">Keep the unfinished FP8 prototype outside main.</text>
+<path d="M32 602 H1328" stroke="#dbe3ea"/>
+<path d="M646 557 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="embedding-kernels-ec32cad5593de863ca389fef08eec9a0960cd772"><title>81 · ec32cad · Preserve experimental CuTe MLP kernels, FP8 references and training profiles outside main.</title><path d="M1052.71,551 l6,6 -6,6 -6,-6 Z" fill="#495866"/></g>
+</g>
+<g id="embedding-kernels-patch-training">
+<text x="32" y="641" class="topic" text-anchor="start">Patch and token training</text>
+<text x="32" y="669" class="body" text-anchor="start">Share one normalizer across several target slots.</text>
+<path d="M32 692 H1328" stroke="#dbe3ea"/>
+<path d="M646 647 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="embedding-kernels-77611740ff3ba55903fd324237d393b4e3ba2daa"><title>83 · 7761174 · Share one LSE across patch slots and separate dense and indexed gradients.</title><circle cx="1079.79" cy="647" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-f2bce29047416f6dd666b1dd6b003033e777cec5"><title>84 · f2bce29 · Pack contiguous transition targets and prevent padded vocabulary columns from matching labels.</title><circle cx="1093.33" cy="647" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-985c68e45b3760ae03d7fc8416c4e74ae58e7c46"><title>85 · 985c68e · Merge PR #22 with patch loss, scheduling and transition validation.</title><circle cx="1106.88" cy="647" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-3e01cfad2f1242a6128413e401457f1140353c85"><title>86 · 3e01cfa · Fuse small patch reductions and adapt token tile sizes to short batches.</title><circle cx="1120.42" cy="647" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-71563323c3bf7edb1d03fe13b7d5eeddbf90fb3c"><title>87 · 7156332 · Merge PR #23 with small-workload kernels and patch training benchmarks.</title><circle cx="1133.96" cy="647" r="5" fill="#1468af"/></g>
+</g>
+<g id="embedding-kernels-meap-geometry">
+<text x="32" y="731" class="topic" text-anchor="start">Masking and positional rotation</text>
+<text x="32" y="759" class="body" text-anchor="start">Select a mask embedding and rotate positional features.</text>
+<path d="M32 782 H1328" stroke="#dbe3ea"/>
+<path d="M646 737 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="embedding-kernels-c1bc85e70e31c15ca709abd3a90ad0295e106d91"><title>92 · c1bc85e · Add a trainable mask vector, embedding override and paired attention diagnostics.</title><circle cx="1201.67" cy="737" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-117447a5750f4ebc4793eaa9548c11c5de8ccbca"><title>93 · 117447a · Select mask embeddings in the output epilogue and split gradients by position.</title><circle cx="1215.21" cy="737" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-4b527cf09ed2057feac7dfa294fed072e96e5b43"><title>94 · 4b527cf · Merge PR #26 with standalone and fused MEAP embedding paths.</title><circle cx="1228.75" cy="737" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-940a4a12926bb5d001071b56d84134a7cba97825"><title>95 · 940a4a1 · Add group-aware MiLe weighting and avoid full backward for mask-only tuning.</title><circle cx="1242.29" cy="737" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-2c6f736b1746ade4a868a5e79e3bac01e9d7b40f"><title>96 · 2c6f736 · Merge PR #27 with separate weight normalization for masked and unmasked groups.</title><circle cx="1255.83" cy="737" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-277de8dd7bff4e93672f270c1ea6364c748d8ab1"><title>97 · 277de8d · Fuse REPO-GRAPE rotations and use identity for degenerate circular key means.</title><circle cx="1269.38" cy="737" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-acf09a68fd1a0789bf31ea82d067f7c2035c9b13"><title>98 · acf09a6 · Merge PR #28 as a standalone positional operator with Triton backward.</title><circle cx="1282.92" cy="737" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-b4875889f948227c94b4203fcc7c3368a4d4b16d"><title>99 · b487588 · Gate dot kernels by geometry and disable BF16 dM premultiplication by default.</title><circle cx="1296.46" cy="737" r="5" fill="#1468af"/></g>
+<g id="embedding-kernels-abaa784239639f63e49043ad546a215b22bee8d3"><title>100 · abaa784 · Merge PR #29 with shared Leviathan forward and backward dispatch policy.</title><circle cx="1310" cy="737" r="5" fill="#1468af"/></g>
+</g>
+</svg>

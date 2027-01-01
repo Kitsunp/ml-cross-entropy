@@ -6,6 +6,45 @@ future tokens from one hidden-state row.  It follows the patch objective from
 LLMs](https://arxiv.org/abs/2407.12665) without materializing a
 `rows × patch_size × vocabulary` logit tensor.
 
+[![Current input pooling, shared target probabilities, duplicate counts and the token transition](../assets/patch_kernel.svg)](../assets/patch_kernel.svg)
+
+<details>
+<summary>How two identical targets change the gradient</summary>
+
+[Open the full-size patch diagram](../assets/patch_kernel.svg). Here `K`
+is the reserved target width called `Kmax` below. The numerical example
+uses one hidden row, unit weights and no auxiliary penalties.
+
+**(a) Pool the current inputs.** [`pool_patch_inputs`](../cut_cross_entropy/patch.py)
+averages three valid embeddings, including the vector at a masked position.
+Only two valid, clean positions contribute coordinates. The corruption
+fraction is `1/3`. Empty pools return zero with a false validity flag.
+A causal model maps the pooled input to a hidden row. The caller supplies
+clean future labels aligned with that row and sets `shift=0`.
+
+**(b) Read the arrows by class ID.** The [vocabulary tile](../cut_cross_entropy/cce_lse_forward.py)
+that computes the normalizer also writes the matching target scores.
+Both slots labeled 1 read probability 0.50. Slot 2, labeled 3, reads 0.25.
+The [patch reducer](../cut_cross_entropy/cce_patch.py) excludes the
+ignored slot, so the mean loss is `4 ln(2) / 3 ≈ 0.9242` nats. For several
+rows, add all valid losses and divide by the total valid slot count.
+A row with two valid slots contributes twice as many terms as one with a
+single slot. With no valid slots, the unweighted CE contribution is zero.
+
+**(c) Count before subtracting.** Here `h = [0, 2, 0, 1]` records target
+multiplicity by class. For `n` valid slots in this row and `N > 0` in
+the batch, the logit gradient is `(n p - h) / N`. Its entries sum to zero.
+The [dense backward](../cut_cross_entropy/cce_backward.py) subtracts each
+distinct class count once before the dot-product cast for widths through
+four. Larger widths use [indexed corrections](../cut_cross_entropy/cce_patch.py)
+for each valid slot. The [precision notes](#precision-policy) explain the
+rounding difference. In the token phase, `prepare_token_targets` can encode
+one active target as `[y, ignore, ignore, ignore]` and retain the four-slot
+loss signature. Changes in the number of hidden rows can still require a
+separate compiled shape.
+
+</details>
+
 ## Public contract
 
 ### Original-sequence curriculum comparison

@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1140" viewBox="0 0 2400 1140" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="repo-grape-kernel-title repo-grape-kernel-desc">
+  <title id="repo-grape-kernel-title">REPO-GRAPE positional kernel for queries and shared keys</title>
+  <desc id="repo-grape-kernel-desc">An independent Triton positional operator. Coordinate blending creates a phase for each query rotation. In grouped-query attention the directions at plus and minus 135 degrees give a shared-key direction of 180 degrees, whereas opposing vertical directions fall back to the identity. Two further panels show scaled pair rotation, optional momentum, the circular projection derivative and FP32 parameter reductions.</desc>
+  <defs>
+    <marker id="repo-grape-kernel-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#59616a"/>
+    </marker>
+    <marker id="repo-grape-kernel-query" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#346f9d"/>
+    </marker>
+    <marker id="repo-grape-kernel-key" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#397e50"/>
+    </marker>
+    <style>
+      .title { font: 700 34px Georgia, serif; fill: #222a31; }
+      .subtitle { font: 18px Arial, sans-serif; fill: #5e6872; }
+      .panel-title { font: 700 25px Georgia, serif; fill: #222a31; }
+      .section { font: 700 16px Arial, sans-serif; letter-spacing: .7px; fill: #6a737c; }
+      .label { font: 18px Arial, sans-serif; fill: #404a53; }
+      .small { font: 16px Arial, sans-serif; fill: #4f5962; }
+      .tiny { font: 14px Arial, sans-serif; fill: #5f6972; }
+      .math { font: italic 23px Georgia, serif; fill: #ffffff; }
+      .math-dark { font: italic 21px Georgia, serif; fill: #303941; }
+      .mono { font: 16px 'Courier New', monospace; fill: #303941; }
+      .white { fill: #ffffff; }
+      .flow { stroke: #59616a; stroke-width: 2.6; fill: none; marker-end: url(#repo-grape-kernel-arrow); }
+      .eq { font: italic 21px Georgia, serif; fill: #ffffff; }
+      .ink { font: 17px Arial, sans-serif; fill: #303941; }
+      .guide { stroke: #87919a; stroke-width: 2; fill: none; stroke-dasharray: 7 6; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="2400" height="1140" fill="#ffffff"/>
+  <text x="1200" y="46" text-anchor="middle" class="title">REPO-GRAPE rotations for grouped-query attention</text>
+  <text x="1200" y="78" text-anchor="middle" class="subtitle">Independent positional operator · attention and cross-entropy run outside the kernel · one circle per rotary frequency</text>
+
+  <g aria-label="(a) Query phases">
+  <rect x="30" y="112" width="560" height="894" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="310" y="151" text-anchor="middle" class="panel-title">(a) Query phases</text>
+  <text x="310" y="181" text-anchor="middle" class="section">ONE LEARNED BLEND PER REPO HEAD</text>
+  <rect x="60" y="210" width="58.5" height="26" fill="#aebbc8"/>
+  <rect x="120.5" y="210" width="58.5" height="26" fill="#aebbc8"/>
+  <rect x="181" y="210" width="58.5" height="26" fill="#aebbc8"/>
+  <rect x="241.5" y="210" width="58.5" height="26" fill="#aebbc8"/>
+  <rect x="60" y="238" width="58.5" height="26" fill="#346f9d"/>
+  <rect x="120.5" y="238" width="58.5" height="26" fill="#346f9d"/>
+  <rect x="181" y="238" width="58.5" height="26" fill="#346f9d"/>
+  <rect x="241.5" y="238" width="58.5" height="26" fill="#346f9d"/>
+  <rect x="60" y="266" width="58.5" height="26" fill="#aebbc8"/>
+  <rect x="120.5" y="266" width="58.5" height="26" fill="#aebbc8"/>
+  <rect x="181" y="266" width="58.5" height="26" fill="#aebbc8"/>
+  <rect x="241.5" y="266" width="58.5" height="26" fill="#aebbc8"/>
+  <rect x="60" y="238" width="240" height="26" fill="#346f9d"/>
+  <text x="181" y="257" text-anchor="middle" class="label white">z [B, H, S]</text>
+  <rect x="318" y="210" width="242" height="82" rx="9" fill="#efd9d6"/>
+  <text x="439" y="242" text-anchor="middle" class="ink">Positions i [B, S]</text>
+  <text x="439" y="271" text-anchor="middle" class="ink">Blend α [H]</text>
+  <path d="M 180 294 V 322" class="flow"/>
+  <path d="M 440 294 V 322" class="flow"/>
+  <rect x="62" y="324" width="496" height="86" rx="9" fill="#555d66"/>
+  <text x="310" y="359" text-anchor="middle" class="math">u = i + α (z − i)</text>
+  <text x="310" y="390" text-anchor="middle" class="small white">Base coordinate per token and REPO head</text>
+  <path d="M 310 412 V 440" class="flow"/>
+  <rect x="62" y="442" width="496" height="80" rx="9" fill="#eef4f7" stroke="#6f94ad" stroke-width="2" stroke-dasharray="7 6"/>
+  <text x="310" y="473" text-anchor="middle" class="math-dark">u* = P u + p,   0 ≤ p &lt; P</text>
+  <text x="310" y="502" text-anchor="middle" class="small">P = 1 by default · P = 2 uses two pseudo-slots</text>
+  <path d="M 182 524 V 552" class="flow"/>
+  <rect x="60" y="554" width="236" height="96" rx="9" fill="#f2b65d"/>
+  <text x="178" y="590" text-anchor="middle" class="math-dark">u* [B, H, T]</text>
+  <text x="178" y="622" text-anchor="middle" class="ink">T = P S</text>
+  <rect x="312" y="554" width="250" height="96" rx="9" fill="#efd9d6"/>
+  <text x="437" y="590" text-anchor="middle" class="math-dark">θ = f exp(ℓ)</text>
+  <text x="437" y="622" text-anchor="middle" class="ink">f [R] · active ℓ [H, R]</text>
+  <path d="M 180 652 V 682" class="flow"/>
+  <path d="M 434 652 V 682" class="flow"/>
+  <rect x="62" y="684" width="496" height="86" rx="9" fill="#555d66"/>
+  <text x="310" y="718" text-anchor="middle" class="math">φ = u* θ</text>
+  <text x="310" y="749" text-anchor="middle" class="small white">One phase per query head, token and rotary pair</text>
+  <path d="M 310 772 V 804" class="flow"/>
+  <rect x="62" y="806" width="496" height="86" rx="9" fill="#346f9d"/>
+  <text x="310" y="842" text-anchor="middle" class="math">v = (cos φ, sin φ)</text>
+  <text x="310" y="872" text-anchor="middle" class="label white">Query direction in the rotation plane</text>
+  <text x="310" y="938" text-anchor="middle" class="small">The kernel computes phases and directions in FP32.</text>
+  <text x="310" y="970" text-anchor="middle" class="small">No forward phase table is written to global memory.</text>
+  </g>
+
+  <g aria-label="(b) Shared-key geometry">
+  <rect x="620" y="112" width="560" height="894" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="900" y="151" text-anchor="middle" class="panel-title">(b) Shared-key geometry</text>
+  <text x="900" y="181" text-anchor="middle" class="section">GROUPED-QUERY ATTENTION · G QUERIES PER KEY</text>
+  <rect x="648" y="210" width="504" height="96" rx="9" fill="#555d66"/>
+  <text x="900" y="245" text-anchor="middle" class="math">m = (1 / G) Σⱼ vⱼ</text>
+  <text x="900" y="276" text-anchor="middle" class="small white">Average the query directions at one frequency.</text>
+  <path d="M 900 308 V 336" class="flow"/>
+  <rect x="648" y="338" width="504" height="84" rx="9" fill="#eef4f7" stroke="#6f94ad" stroke-width="2"/>
+  <text x="900" y="371" text-anchor="middle" class="math-dark">k = m / ‖m‖   if   ‖m‖² > 2⁻²³</text>
+  <text x="900" y="400" text-anchor="middle" class="small">Otherwise k = (1, 0), the identity direction.</text>
+  <path d="M 767 424 V 450" class="flow"/>
+  <path d="M 1032 424 V 450" class="flow"/>
+  <rect x="646" y="452" width="242" height="328" rx="9" fill="#ffffff" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="767" y="485" text-anchor="middle" class="label">Across ±180°</text>
+  <circle cx="767" cy="603" r="92" fill="#f4f6f7" stroke="#aebbc8" stroke-width="2"/>
+  <path d="M 663 603 H 871 M 767 503 V 703" stroke="#aebbc8" stroke-width="1.6" fill="none"/>
+  <path d="M 767 603 L 701.95 537.95" stroke="#346f9d" stroke-width="4.4" fill="none" marker-end="url(#repo-grape-kernel-query)"/>
+  <path d="M 767 603 L 701.95 668.05" stroke="#346f9d" stroke-width="4.4" fill="none" marker-end="url(#repo-grape-kernel-query)"/>
+  <path d="M 767 603 L 675.00 603.00" stroke="#397e50" stroke-width="4.4" fill="none" marker-end="url(#repo-grape-kernel-key)"/>
+  <circle cx="767" cy="603" r="4.5" fill="#303941"/>
+  <circle cx="701.95" cy="603" r="5" fill="#ab554f" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="767" y="732" text-anchor="middle" class="ink">Q at +135° and −135°</text>
+  <text x="767" y="763" text-anchor="middle" class="math-dark">K at 180°</text>
+  <rect x="911" y="452" width="242" height="328" rx="9" fill="#ffffff" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="1032" y="485" text-anchor="middle" class="label">Opposite directions</text>
+  <circle cx="1032" cy="603" r="92" fill="#f4f6f7" stroke="#aebbc8" stroke-width="2"/>
+  <path d="M 928 603 H 1136 M 1032 503 V 703" stroke="#aebbc8" stroke-width="1.6" fill="none"/>
+  <path d="M 1032 603 L 1032.00 511.00" stroke="#346f9d" stroke-width="4.4" fill="none" marker-end="url(#repo-grape-kernel-query)"/>
+  <path d="M 1032 603 L 1032.00 695.00" stroke="#346f9d" stroke-width="4.4" fill="none" marker-end="url(#repo-grape-kernel-query)"/>
+  <path d="M 1032 603 L 1124.00 603.00" stroke="#397e50" stroke-width="4.4" fill="none" marker-end="url(#repo-grape-kernel-key)"/>
+  <circle cx="1032" cy="603" r="4.5" fill="#303941"/>
+  <circle cx="1032" cy="603" r="5" fill="#ab554f" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="1032" y="732" text-anchor="middle" class="ink">Q at +90° and −90°</text>
+  <text x="1032" y="763" text-anchor="middle" class="math-dark">K at 0°</text>
+  <rect x="648" y="806" width="504" height="86" rx="9" fill="#397e50"/>
+  <text x="900" y="841" text-anchor="middle" class="label white">The key uses a single unit direction k.</text>
+  <text x="900" y="871" text-anchor="middle" class="small white">The threshold applies to the squared mean length.</text>
+  <text x="900" y="938" text-anchor="middle" class="small">The two circles show G = 2 for one rotary pair.</text>
+  <text x="900" y="970" text-anchor="middle" class="small">A zero mean has no preferred direction.</text>
+  </g>
+
+  <g aria-label="(c) Fused positional action">
+  <rect x="1210" y="112" width="560" height="894" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="1490" y="151" text-anchor="middle" class="panel-title">(c) Fused positional action</text>
+  <text x="1490" y="181" text-anchor="middle" class="section">Q AND K KEEP THEIR ORIGINAL SHAPES</text>
+  <rect x="1240" y="210" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1300" y="210" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1360" y="210" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1420" y="210" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1240" y="238" width="58" height="26" fill="#346f9d"/>
+  <rect x="1300" y="238" width="58" height="26" fill="#346f9d"/>
+  <rect x="1360" y="238" width="58" height="26" fill="#346f9d"/>
+  <rect x="1420" y="238" width="58" height="26" fill="#346f9d"/>
+  <rect x="1240" y="266" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1300" y="266" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1360" y="266" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1420" y="266" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1240" y="238" width="238" height="26" fill="#346f9d"/>
+  <text x="1360" y="257" text-anchor="middle" class="label white">Q [B, H, T, D]</text>
+  <rect x="1500" y="210" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1560" y="210" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1620" y="210" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1680" y="210" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1500" y="238" width="58" height="26" fill="#346f9d"/>
+  <rect x="1560" y="238" width="58" height="26" fill="#346f9d"/>
+  <rect x="1620" y="238" width="58" height="26" fill="#346f9d"/>
+  <rect x="1680" y="238" width="58" height="26" fill="#346f9d"/>
+  <rect x="1500" y="266" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1560" y="266" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1620" y="266" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1680" y="266" width="58" height="26" fill="#aebbc8"/>
+  <rect x="1500" y="238" width="238" height="26" fill="#346f9d"/>
+  <text x="1620" y="257" text-anchor="middle" class="label white">K [B, Hₖ, T, D]</text>
+  <path d="M 1360 294 V 322" class="flow"/>
+  <path d="M 1620 294 V 322" class="flow"/>
+  <rect x="1240" y="324" width="500" height="86" rx="9" fill="#eef4f7" stroke="#6f94ad" stroke-width="2" stroke-dasharray="7 6"/>
+  <text x="1490" y="357" text-anchor="middle" class="label">Optional RMSNorm over D</text>
+  <text x="1490" y="388" text-anchor="middle" class="small">Separate Q and K weight vectors of length D</text>
+  <path d="M 1360 412 V 440" class="flow"/>
+  <path d="M 1620 412 V 440" class="flow"/>
+  <rect x="1240" y="442" width="240" height="80" rx="9" fill="#346f9d"/>
+  <text x="1360" y="473" text-anchor="middle" class="math">(c, s) = v</text>
+  <text x="1360" y="503" text-anchor="middle" class="small white">own query direction</text>
+  <rect x="1500" y="442" width="240" height="80" rx="9" fill="#397e50"/>
+  <text x="1620" y="473" text-anchor="middle" class="math">(c, s) = k</text>
+  <text x="1620" y="503" text-anchor="middle" class="small white">shared key direction</text>
+  <path d="M 1360 524 V 552" class="flow"/>
+  <path d="M 1620 524 V 552" class="flow"/>
+  <rect x="1240" y="554" width="500" height="112" rx="9" fill="#555d66"/>
+  <text x="1490" y="586" text-anchor="middle" class="eq">(a, b) = (x[r], x[r + R])</text>
+  <text x="1490" y="617" text-anchor="middle" class="math">(a′, b′) = A (a c − b s, b c + a s)</text>
+  <text x="1490" y="649" text-anchor="middle" class="small white">Rotate the first 2R channels. Pass the tail through.</text>
+  <path d="M 1490 668 V 698" class="flow"/>
+  <rect x="1240" y="700" width="500" height="82" rx="9" fill="#eef4f7" stroke="#6f94ad" stroke-width="2" stroke-dasharray="7 6"/>
+  <text x="1490" y="732" text-anchor="middle" class="math-dark">yₜ = x′ₜ + γ (x′ₜ − x′ₜ₋₁)</text>
+  <text x="1490" y="762" text-anchor="middle" class="small">Optional momentum · previous row is zero at t = 0</text>
+  <path d="M 1360 784 V 818" class="flow"/>
+  <path d="M 1620 784 V 818" class="flow"/>
+  <rect x="1240" y="820" width="240" height="72" rx="9" fill="#346f9d"/>
+  <text x="1360" y="850" text-anchor="middle" class="math">Q out</text>
+  <text x="1360" y="876" text-anchor="middle" class="small white">[B, H, T, D]</text>
+  <rect x="1500" y="820" width="240" height="72" rx="9" fill="#397e50"/>
+  <text x="1620" y="850" text-anchor="middle" class="math">K out</text>
+  <text x="1620" y="876" text-anchor="middle" class="small white">[B, Hₖ, T, D]</text>
+  <text x="1490" y="938" text-anchor="middle" class="small">A scales only the rotated pairs, even at zero angle.</text>
+  <text x="1490" y="970" text-anchor="middle" class="small">The caller computes attention from these outputs.</text>
+  </g>
+
+  <g aria-label="(d) Backward and reductions">
+  <rect x="1800" y="112" width="560" height="894" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="2080" y="151" text-anchor="middle" class="panel-title">(d) Backward and reductions</text>
+  <text x="2080" y="181" text-anchor="middle" class="section">RECOMPUTE PHASES · REDUCE FP32 PARTIALS</text>
+  <rect x="1828" y="210" width="504" height="82" rx="9" fill="#555d66"/>
+  <text x="2080" y="242" text-anchor="middle" class="math">dx′ₜ = (1 + γ) dyₜ − γ dyₜ₊₁</text>
+  <text x="2080" y="272" text-anchor="middle" class="small white">The next gradient is zero at the final position.</text>
+  <path d="M 1948 294 V 322" class="flow"/>
+  <path d="M 2212 294 V 322" class="flow"/>
+  <rect x="1828" y="324" width="240" height="86" rx="9" fill="#346f9d"/>
+  <text x="1948" y="357" text-anchor="middle" class="label white">Q and K gradients</text>
+  <text x="1948" y="387" text-anchor="middle" class="small white">transpose rotation × A</text>
+  <rect x="2084" y="324" width="248" height="86" rx="9" fill="#397e50"/>
+  <text x="2208" y="357" text-anchor="middle" class="label white">dk from K rotation</text>
+  <text x="2208" y="387" text-anchor="middle" class="small white">two components per pair</text>
+  <path d="M 2208 412 V 440" class="flow"/>
+  <rect x="1828" y="442" width="504" height="96" rx="9" fill="#555d66"/>
+  <text x="2080" y="478" text-anchor="middle" class="math">dm = (dk − k (k · dk)) / ‖m‖</text>
+  <text x="2080" y="509" text-anchor="middle" class="label white">On the identity fallback, dm = 0.</text>
+  <path d="M 2080 540 V 568" class="flow"/>
+  <rect x="1828" y="570" width="504" height="96" rx="9" fill="#f2b65d"/>
+  <text x="2080" y="603" text-anchor="middle" class="math-dark">dφⱼ = dφⱼ(Q) + (vⱼ⊥ · dm) / G</text>
+  <text x="2080" y="636" text-anchor="middle" class="math-dark">vⱼ⊥ = (−sin φⱼ, cos φⱼ)</text>
+  <path d="M 2080 668 V 698" class="flow"/>
+  <rect x="1828" y="700" width="504" height="100" rx="9" fill="#ffffff" stroke="#6f94ad" stroke-width="2" stroke-dasharray="7 6"/>
+  <text x="2080" y="731" text-anchor="middle" class="math-dark">du = P Σₚ,ᵣ θᵣ dφₚ,ᵣ</text>
+  <text x="2080" y="761" text-anchor="middle" class="math-dark">dz = α du, dα = Σ (z − i) du</text>
+  <text x="2080" y="788" text-anchor="middle" class="math-dark">dℓ = Σ φ dφ</text>
+  <path d="M 2080 802 V 832" class="flow"/>
+  <rect x="1828" y="834" width="504" height="72" rx="9" fill="#ab554f"/>
+  <text x="2080" y="862" text-anchor="middle" class="label white">FP32 parameter partials per sequence block</text>
+  <text x="2080" y="889" text-anchor="middle" class="small white">Reduce α and ℓ gradients plus optional RMS weights.</text>
+  <text x="2080" y="944" text-anchor="middle" class="small">The direct query term survives the key fallback.</text>
+  <text x="2080" y="974" text-anchor="middle" class="small">The optional RMSNorm VJP maps back to raw Q and K.</text>
+  </g>
+  <rect x="30" y="1030" width="2330" height="88" rx="10" fill="#f4f6f7" stroke="#d7dde1" stroke-width="2"/>
+  <rect x="62" y="1060" width="24" height="24" fill="#346f9d"/>
+  <text x="100" y="1079" text-anchor="start" class="label">query direction</text>
+  <rect x="266" y="1060" width="24" height="24" fill="#397e50"/>
+  <text x="304" y="1079" text-anchor="start" class="label">key direction</text>
+  <rect x="452" y="1060" width="24" height="24" fill="#ab554f"/>
+  <text x="490" y="1079" text-anchor="start" class="label">mean m</text>
+  <text x="664" y="1066" text-anchor="start" class="section">Illustrated geometry</text>
+  <text x="664" y="1098" text-anchor="start" class="label">H = query and REPO heads · G = H / Hₖ · T = P S · 2R ≤ D</text>
+  <text x="1420" y="1066" text-anchor="start" class="section">Notation</text>
+  <text x="1420" y="1098" text-anchor="start" class="label">f = inverse frequency · ℓ = log scale · A = attention scaling · γ = optional momentum</text>
+</svg>

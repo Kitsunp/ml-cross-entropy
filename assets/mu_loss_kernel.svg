@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="920" viewBox="0 0 1800 920" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="title desc">
-  <title id="title">Mu-loss Triton kernel data flow</title>
-  <desc id="desc">Three spacious panels show an FP32 reduction over classifier rows, optional vocabulary-parallel synchronization and penalty finalization, and direct in-place addition of the shared mu-loss gradient to the classifier gradient.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="920" viewBox="0 0 1800 920" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="mu-loss-kernel-title mu-loss-kernel-desc">
+  <title id="mu-loss-kernel-title">Mu-loss Triton kernel data flow</title>
+  <desc id="mu-loss-kernel-desc">One to 32 splits reduce local classifier tiles in FP32. A sharded vocabulary uses two all-reduces to form a shared mean and penalty. The direct row correction is applied once, either fused with the final cast or added in FP32 and stored back in the gradient buffer.</desc>
   <defs>
-    <marker id="muArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+    <marker id="mu-loss-kernel-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#59616a"/>
     </marker>
     <style>
@@ -17,7 +17,7 @@
       .math-dark { font: italic 21px Georgia, serif; fill: #303941; }
       .mono { font: 16px 'Courier New', monospace; fill: #303941; }
       .white { fill: #ffffff; }
-      .flow { stroke: #59616a; stroke-width: 2.6; fill: none; marker-end: url(#muArrow); }
+      .flow { stroke: #59616a; stroke-width: 2.6; fill: none; marker-end: url(#mu-loss-kernel-arrow); }
     </style>
   </defs>
 
@@ -28,10 +28,11 @@
   <!-- Panel A: local sum -->
   <rect x="30" y="112" width="560" height="700" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
   <text x="310" y="151" text-anchor="middle" class="panel-title">(a) Sum classifier rows</text>
-  <text x="310" y="180" text-anchor="middle" class="section">OUTPUT CLASSIFIER C ∈ ℝ V×D</text>
+  <text x="310" y="180" text-anchor="middle" class="section">LOCAL CLASSIFIER · 128 × 32 TILES</text>
 
-  <text x="92" y="224" class="small">V vocabulary rows</text>
+  <text x="92" y="224" class="small">local vocabulary rows</text>
   <text x="370" y="224" class="small">D features</text>
+  <g transform="translate(0 73) scale(1 0.7)">
   <rect x="75" y="242" width="340" height="360" fill="#aebbc8"/>
   <line x1="75" y1="302" x2="415" y2="302" stroke="#ffffff" stroke-width="3"/>
   <line x1="75" y1="362" x2="415" y2="362" stroke="#ffffff" stroke-width="3"/>
@@ -44,25 +45,39 @@
   <rect x="76" y="363" width="338" height="118" fill="#3f82b7" opacity=".94"/>
   <rect x="246" y="243" width="83" height="358" fill="#eda336" opacity=".88"/>
   <rect x="246" y="363" width="83" height="118" fill="#555d66"/>
-  <text x="287" y="430" text-anchor="middle" class="math">Cᵥd</text>
+
 
   <path d="M 416 422 L 466 422" class="flow"/>
   <rect x="468" y="300" width="76" height="244" fill="#c8a5a0"/>
   <rect x="468" y="380" width="76" height="84" fill="#bd665c"/>
-  <text x="506" y="430" text-anchor="middle" class="math">Σᵥ</text>
-  <text x="506" y="570" text-anchor="middle" class="tiny">FP32 vector [D]</text>
 
-  <rect x="102" y="650" width="416" height="58" rx="8" fill="#eef4f7" stroke="#6f94ad" stroke-width="2"/>
-  <text x="310" y="676" text-anchor="middle" class="small">one program per feature tile</text>
-  <text x="310" y="698" text-anchor="middle" class="tiny">stream BLOCK_V × BLOCK_D tiles</text>
-  <path d="M 310 709 L 310 742" class="flow"/>
-  <rect x="185" y="744" width="250" height="42" rx="7" fill="#bd665c"/>
+  </g>
+  <text x="287" y="377" text-anchor="middle" class="math">Cᵥd</text>
+  <text x="506" y="377" text-anchor="middle" class="math">Σᵥ</text>
+  <text x="506" y="480" text-anchor="middle" class="tiny">FP32 sum</text>
+
+  <path d="M 245 496 V 524" class="flow"/>
+  <rect x="74" y="526" width="472" height="54" rx="8" fill="#555d66"/>
+  <text x="310" y="559" text-anchor="middle" class="label white">Choose S splits from tile counts and GPU size</text>
+  <path d="M 180 581 V 610" class="flow"/>
+  <path d="M 436 581 V 610" class="flow"/>
+  <rect x="58" y="612" width="234" height="90" rx="8" fill="#eef4f7" stroke="#6f94ad" stroke-width="2"/>
+  <text x="175" y="642" text-anchor="middle" class="math-dark">S = 1</text>
+  <text x="175" y="671" text-anchor="middle" class="small">Direct reduction</text>
+  <text x="175" y="691" text-anchor="middle" class="tiny">one program per D tile</text>
+  <rect x="308" y="612" width="250" height="90" rx="8" fill="#eef4f7" stroke="#6f94ad" stroke-width="2"/>
+  <text x="433" y="642" text-anchor="middle" class="math-dark">2 ≤ S ≤ 32</text>
+  <text x="433" y="671" text-anchor="middle" class="small">Partial sums [S, D]</text>
+  <text x="433" y="691" text-anchor="middle" class="tiny">reduce across S in FP32</text>
+  <path d="M 210 704 V 740" class="flow"/>
+  <path d="M 406 704 V 740" class="flow"/>
+  <rect x="156" y="742" width="308" height="46" rx="7" fill="#ad574f"/>
   <text x="310" y="771" text-anchor="middle" class="small white">local_sum[D], FP32</text>
 
   <!-- Panel B: global mean and loss -->
   <rect x="620" y="112" width="560" height="700" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
   <text x="900" y="151" text-anchor="middle" class="panel-title">(b) Global center and penalty</text>
-  <text x="900" y="180" text-anchor="middle" class="section">SYNCHRONIZE ONLY WHEN THE VOCABULARY IS SHARDED</text>
+  <text x="900" y="180" text-anchor="middle" class="section">SYNCHRONIZE ONLY FOR VOCABULARY SHARDS</text>
 
   <rect x="655" y="214" width="190" height="52" rx="7" fill="#bd665c"/>
   <text x="750" y="247" text-anchor="middle" class="small white">local_sum[D]</text>
@@ -79,7 +94,7 @@
   <path d="M 900 424 L 900 463" class="flow"/>
   <rect x="725" y="465" width="350" height="78" rx="9" fill="#555d66"/>
   <text x="900" y="502" text-anchor="middle" class="math">μ = (1 / V) Σᵥ Cᵥ</text>
-  <text x="900" y="529" text-anchor="middle" class="tiny white">finalize kernel; FP32 vector [D]</text>
+  <text x="900" y="529" text-anchor="middle" class="tiny white">finalize kernel · FP32 vector [D]</text>
 
   <path d="M 900 544 L 900 584" class="flow"/>
   <rect x="710" y="586" width="380" height="76" rx="9" fill="#4fa765"/>
@@ -89,17 +104,17 @@
   <path d="M 820 663 L 760 718" class="flow"/>
   <path d="M 980 663 L 1040 718" class="flow"/>
   <rect x="655" y="720" width="210" height="48" rx="7" fill="#86bb93"/>
-  <text x="760" y="750" text-anchor="middle" class="small white">save μ[D]</text>
+  <text x="760" y="750" text-anchor="middle" class="small white">save μ[D] and V</text>
   <rect x="935" y="720" width="210" height="48" rx="7" fill="#86bb93"/>
   <text x="1040" y="750" text-anchor="middle" class="small white">return scalar Lμ</text>
 
   <!-- Panel C: direct backward -->
   <rect x="1210" y="112" width="560" height="700" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
   <text x="1490" y="151" text-anchor="middle" class="panel-title">(c) Fused cast and direct gradient</text>
-  <text x="1490" y="180" text-anchor="middle" class="section">FP32 FALLBACK OR GUARDED FP16 FINALIZATION</text>
+  <text x="1490" y="180" text-anchor="middle" class="section">ONE CORRECTION PER CLASSIFIER ROW</text>
 
   <rect x="1250" y="216" width="190" height="52" rx="7" fill="#4fa765"/>
-  <text x="1345" y="249" text-anchor="middle" class="small white">saved μ[D]</text>
+  <text x="1345" y="249" text-anchor="middle" class="small white">saved μ[D] and V</text>
   <rect x="1540" y="216" width="190" height="52" rx="7" fill="#c8a5a0"/>
   <text x="1635" y="249" text-anchor="middle" class="small white">upstream dOut</text>
   <path d="M 1345 269 L 1435 333" class="flow"/>
@@ -107,14 +122,19 @@
 
   <rect x="1335" y="330" width="310" height="104" rx="9" fill="#555d66"/>
   <text x="1490" y="372" text-anchor="middle" class="math">r = dOut · (2λ / V) μ</text>
-  <text x="1490" y="402" text-anchor="middle" class="small white">r ∈ ℝᴰ; independent of row v</text>
+  <text x="1490" y="402" text-anchor="middle" class="small white">same vector r for every row v</text>
 
-  <path d="M 1490 435 L 1490 458" class="flow"/>
-  <rect x="1290" y="460" width="400" height="82" rx="9" fill="#d69a70"/>
-  <text x="1490" y="491" text-anchor="middle" class="small white">dC_accum / scale + r → cast(dtype)</text>
-  <text x="1490" y="519" text-anchor="middle" class="tiny white">_scaled_gradient_cast_mu_kernel · one tile pass</text>
+  <path d="M 1380 435 V 462" class="flow"/>
+  <path d="M 1600 435 V 462" class="flow"/>
+  <rect x="1234" y="464" width="258" height="78" rx="9" fill="#e7b48c"/>
+  <text x="1363" y="493" text-anchor="middle" class="math-dark">cast(A / s + r)</text>
+  <text x="1363" y="523" text-anchor="middle" class="small" style="fill:#303941">fused final cast</text>
+  <rect x="1506" y="464" width="240" height="78" rx="9" fill="#eef4f7" stroke="#6f94ad" stroke-width="2"/>
+  <text x="1626" y="493" text-anchor="middle" class="math-dark">dCᵥ += r</text>
+  <text x="1626" y="523" text-anchor="middle" class="small">FP32 in-place update</text>
+  <path d="M 1380 543 V 566" class="flow"/>
+  <path d="M 1600 543 V 566" class="flow"/>
 
-  <path d="M 1490 543 L 1490 566" class="flow"/>
   <rect x="1265" y="568" width="450" height="142" fill="#aebbc8"/>
   <line x1="1265" y1="615" x2="1715" y2="615" stroke="#ffffff" stroke-width="3"/>
   <line x1="1265" y1="662" x2="1715" y2="662" stroke="#ffffff" stroke-width="3"/>
@@ -122,9 +142,9 @@
   <line x1="1490" y1="568" x2="1490" y2="710" stroke="#ffffff" stroke-width="3"/>
   <line x1="1603" y1="568" x2="1603" y2="710" stroke="#ffffff" stroke-width="3"/>
   <rect x="1378" y="615" width="224" height="47" fill="#3f82b7"/>
-  <text x="1490" y="646" text-anchor="middle" class="math">dCᵥ += r</text>
+  <text x="1490" y="646" text-anchor="middle" class="math">dCᵥ</text>
 
-  <text x="1490" y="738" text-anchor="middle" class="small">FP32 fallback uses the separate add kernel; FP16 uses the fused cast</text>
+  <text x="1490" y="738" text-anchor="middle" class="small">A is the accumulator and s is the CCE gradient scale.</text>
   <rect x="1255" y="757" width="200" height="32" rx="7" fill="#eef4f7" stroke="#6f94ad" stroke-width="2"/>
   <text x="1355" y="779" text-anchor="middle" class="tiny">no direct ∇E</text>
   <rect x="1525" y="757" width="200" height="32" rx="7" fill="#eef4f7" stroke="#6f94ad" stroke-width="2"/>
@@ -134,7 +154,7 @@
   <rect x="30" y="838" width="1740" height="56" rx="10" fill="#f4f6f7" stroke="#d7dde1"/>
   <rect x="58" y="855" width="25" height="20" fill="#bd665c"/><text x="94" y="871" class="tiny">FP32 reduction</text>
   <rect x="232" y="855" width="25" height="20" fill="#4fa765"/><text x="268" y="871" class="tiny">penalty / saved μ</text>
-  <rect x="435" y="855" width="25" height="20" fill="#3f82b7"/><text x="471" y="871" class="tiny">in-place dC update</text>
+  <rect x="435" y="855" width="25" height="20" fill="#3f82b7"/><text x="471" y="871" class="tiny">classifier gradient</text>
   <rect x="685" y="855" width="25" height="20" fill="#d69a70"/><text x="721" y="871" class="tiny">fused final cast</text>
-  <text x="1740" y="871" text-anchor="end" class="label">Mu loss is soft; fused FP16 supports Blackwell CC10.x/CC12.x (CC10.x needs target validation; Hopper CC9.x unvalidated).</text>
+  <text x="1740" y="871" text-anchor="end" class="label">A fused cast can read FP32 or guarded FP16 and add r before converting to the output dtype.</text>
 </svg>

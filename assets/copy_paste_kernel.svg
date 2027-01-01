@@ -1,0 +1,257 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1000" viewBox="0 0 1800 1000" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="title desc">
+  <title id="title">Copy-Paste Loss inside Cut Cross Entropy</title>
+  <desc id="desc">Valid rows are packed before the vocabulary projection. Two occurrences of token 7 contribute probability 0.30 to a mixed probability of 0.41. The gate and vocabulary normalizer share a derivative, while copy statistics remain detached.</desc>
+  <defs>
+    <marker id="copyArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#59616a"/>
+    </marker>
+    <style>
+      text { text-anchor: middle; font-family: Arial, sans-serif; fill: #303941; }
+      .title { font: 700 34px Georgia, serif; fill: #222a31; }
+      .subtitle { font: 18px Arial, sans-serif; fill: #5e6872; }
+      .panel-title { font: 700 25px Georgia, serif; fill: #222a31; }
+      .section { font: 700 16px Arial, sans-serif; letter-spacing: .7px; fill: #626c76; }
+      .label { font: 18px Arial, sans-serif; }
+      .bold { font: 700 17px Arial, sans-serif; }
+      .small { font: 16px Arial, sans-serif; }
+      .tiny { font: 14px Arial, sans-serif; }
+      .math { font: italic 23px Georgia, serif; }
+      .formula { font: italic 20px Georgia, serif; }
+      .mono { font: 16px "Courier New", monospace; }
+      .white { fill: #fff; }
+      .flow { stroke: #59616a; stroke-width: 2.5; fill: none; marker-end: url(#copyArrow); }
+      .outline { fill: #fff; stroke: #9fa7ae; stroke-width: 2; stroke-dasharray: 8 7; }
+      .frame { fill: #eef4f7; stroke: #6d9aba; stroke-width: 1.8; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1800" height="1000" fill="#fff"/>
+  <text x="900" y="46" class="title">Copy-Paste Loss inside Cut Cross Entropy</text>
+  <text x="900" y="78" class="subtitle">Compact valid rows  ·  sum causal pointer mass by token ID  ·  differentiate the vocabulary and copy paths together</text>
+
+  <!-- (a) Compact the vocabulary pass -->
+  <g id="copy-1" transform="translate(30 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(a) Compact the vocabulary pass</text>
+  <text x="280" y="68" class="section">SIX ROWS  ·  TWO TARGET SLOTS PER ROW</text>
+  <text x="137" y="103" class="bold">Targets [N, K]</text>
+  <text x="411" y="103" class="bold">Packed row IDs [N]</text>
+  <rect x="64" y="117" width="71" height="25" fill="#3f82b7"/>
+  <text x="99.5" y="135.5" class="small white">4</text>
+  <rect x="138" y="117" width="71" height="25" fill="#3f82b7"/>
+  <text x="173.5" y="135.5" class="small white">7</text>
+  <rect x="64" y="145" width="71" height="25" fill="#e3e7eb"/>
+  <text x="99.5" y="163.5" class="small">–</text>
+  <rect x="138" y="145" width="71" height="25" fill="#e3e7eb"/>
+  <text x="173.5" y="163.5" class="small">–</text>
+  <rect x="64" y="173" width="71" height="25" fill="#3f82b7"/>
+  <text x="99.5" y="191.5" class="small white">3</text>
+  <rect x="138" y="173" width="71" height="25" fill="#e3e7eb"/>
+  <text x="173.5" y="191.5" class="small">–</text>
+  <rect x="64" y="201" width="71" height="25" fill="#3f82b7"/>
+  <text x="99.5" y="219.5" class="small white">9</text>
+  <rect x="138" y="201" width="71" height="25" fill="#3f82b7"/>
+  <text x="173.5" y="219.5" class="small white">1</text>
+  <rect x="64" y="229" width="71" height="25" fill="#e3e7eb"/>
+  <text x="99.5" y="247.5" class="small">–</text>
+  <rect x="138" y="229" width="71" height="25" fill="#e3e7eb"/>
+  <text x="173.5" y="247.5" class="small">–</text>
+  <rect x="64" y="257" width="71" height="25" fill="#3f82b7"/>
+  <text x="99.5" y="275.5" class="small white">6</text>
+  <rect x="138" y="257" width="71" height="25" fill="#e3e7eb"/>
+  <text x="173.5" y="275.5" class="small">–</text>
+  <rect x="338" y="117" width="145" height="25" fill="#bd665c"/>
+  <text x="410.5" y="135.5" class="small white">0</text>
+  <rect x="338" y="145" width="145" height="25" fill="#bd665c"/>
+  <text x="410.5" y="163.5" class="small white">2</text>
+  <rect x="338" y="173" width="145" height="25" fill="#bd665c"/>
+  <text x="410.5" y="191.5" class="small white">3</text>
+  <rect x="338" y="201" width="145" height="25" fill="#bd665c"/>
+  <text x="410.5" y="219.5" class="small white">5</text>
+  <rect x="338" y="229" width="145" height="25" fill="#e3e7eb"/>
+  <text x="410.5" y="247.5" class="small">N</text>
+  <rect x="338" y="257" width="145" height="25" fill="#e3e7eb"/>
+  <text x="410.5" y="275.5" class="small">N</text>
+  <text x="43" y="135" class="small">0</text>
+  <text x="43" y="163" class="small">1</text>
+  <text x="43" y="191" class="small">2</text>
+  <text x="43" y="219" class="small">3</text>
+  <text x="43" y="247" class="small">4</text>
+  <text x="43" y="275" class="small">5</text>
+  <path d="M 216 129 C 261 129 278 129 330 129" class="flow"/>
+  <path d="M 216 185 C 261 185 278 157 330 157" class="flow"/>
+  <path d="M 216 213 C 261 213 278 185 330 185" class="flow"/>
+  <path d="M 216 269 C 261 269 278 213 330 213" class="flow"/>
+  <text x="137" y="305" class="small">–  ignored slot</text>
+  <text x="411" y="305" class="small">N pads the tail</text>
+  <text x="130" y="349" class="bold">Selected rows of h</text>
+  <text x="430" y="349" class="bold">Tile of classifier C</text>
+  <rect x="44" y="365" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="79" y="365" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="114" y="365" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="149" y="365" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="184" y="365" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="44" y="389" width="32" height="21" fill="#eda336"/>
+  <rect x="79" y="389" width="32" height="21" fill="#eda336"/>
+  <rect x="114" y="389" width="32" height="21" fill="#eda336"/>
+  <rect x="149" y="389" width="32" height="21" fill="#eda336"/>
+  <rect x="184" y="389" width="32" height="21" fill="#eda336"/>
+  <rect x="44" y="413" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="79" y="413" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="114" y="413" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="149" y="413" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="184" y="413" width="32" height="21" fill="#f1dfbb"/>
+  <rect x="344" y="365" width="32" height="21" fill="#aebbc8"/>
+  <rect x="379" y="365" width="32" height="21" fill="#aebbc8"/>
+  <rect x="414" y="365" width="32" height="21" fill="#3f82b7"/>
+  <rect x="449" y="365" width="32" height="21" fill="#3f82b7"/>
+  <rect x="484" y="365" width="32" height="21" fill="#aebbc8"/>
+  <rect x="344" y="389" width="32" height="21" fill="#aebbc8"/>
+  <rect x="379" y="389" width="32" height="21" fill="#aebbc8"/>
+  <rect x="414" y="389" width="32" height="21" fill="#3f82b7"/>
+  <rect x="449" y="389" width="32" height="21" fill="#3f82b7"/>
+  <rect x="484" y="389" width="32" height="21" fill="#aebbc8"/>
+  <rect x="344" y="413" width="32" height="21" fill="#aebbc8"/>
+  <rect x="379" y="413" width="32" height="21" fill="#aebbc8"/>
+  <rect x="414" y="413" width="32" height="21" fill="#3f82b7"/>
+  <rect x="449" y="413" width="32" height="21" fill="#3f82b7"/>
+  <rect x="484" y="413" width="32" height="21" fill="#aebbc8"/>
+  <path d="M 219 401 L 253 460" class="flow"/>
+  <path d="M 341 401 L 307 460" class="flow"/>
+  <rect x="91" y="463" width="378" height="76" rx="8" fill="#555d66"/>
+  <text x="280" y="495" class="math white">zᵢᵥ = hᵢ · Cᵥ + bᵥ</text>
+  <text x="280" y="520" class="small white">Skip tiles with no supervised rows</text>
+  <path d="M 280 540 L 280 570" class="flow"/>
+  <rect x="34" y="573" width="492" height="136" rx="9" class="outline"/>
+  <text x="280" y="602" class="section">SCATTER BACK TO ORIGINAL ROWS</text>
+  <rect x="53" y="620" width="124" height="40" rx="7" fill="#bd665c"/>
+  <text x="115" y="646" class="small white">L = LSE</text>
+  <rect x="188" y="620" width="160" height="40" rx="7" fill="#bd665c"/>
+  <text x="268" y="646" class="small white">Target −zᵧ</text>
+  <rect x="359" y="620" width="148" height="40" rx="7" fill="#bd665c"/>
+  <text x="433" y="646" class="small white">Mean logit*</text>
+  <text x="280" y="689" class="small">* MiLe only   ·   Top-3 keys on request</text>
+  <text x="280" y="747" class="label">Reuse the same row IDs in backward.</text>
+  </g>
+
+  <!-- (b) Mix vocabulary and memory -->
+  <g id="copy-2" transform="translate(620 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(b) Mix vocabulary and memory</text>
+  <text x="280" y="68" class="section">ONE TARGET TOKEN  ·  y = 7</text>
+  <text x="280" y="102" class="bold">Causal pointer probabilities, including the sink</text>
+  <rect x="53" y="119" width="86" height="39" fill="#eda336"/>
+  <text x="96" y="145" class="bold">7</text>
+  <rect x="53" y="161" width="86" height="40" fill="#f1dfbb"/>
+  <text x="96" y="187" class="label">0.20</text>
+  <rect x="145" y="119" width="86" height="39" fill="#aebbc8"/>
+  <text x="188" y="145" class="bold">2</text>
+  <rect x="145" y="161" width="86" height="40" fill="#ecf3f7"/>
+  <text x="188" y="187" class="label">0.30</text>
+  <rect x="237" y="119" width="86" height="39" fill="#eda336"/>
+  <text x="280" y="145" class="bold">7</text>
+  <rect x="237" y="161" width="86" height="40" fill="#f1dfbb"/>
+  <text x="280" y="187" class="label">0.40</text>
+  <rect x="329" y="119" width="86" height="39" fill="#e3e7eb"/>
+  <text x="372" y="145" class="bold">5</text>
+  <rect x="329" y="161" width="86" height="40" fill="#e3e7eb"/>
+  <text x="372" y="187" class="label">0</text>
+  <rect x="421" y="119" width="86" height="39" fill="#bd665c"/>
+  <text x="464" y="145" class="bold white">sink</text>
+  <rect x="421" y="161" width="86" height="40" fill="#f5ebe9"/>
+  <text x="464" y="187" class="label">0.10</text>
+  <path d="M 332 197 L 411 123" stroke="#8c96a0" stroke-width="2"/>
+  <path d="M 96 204 L 150 253" class="flow"/>
+  <path d="M 280 204 L 224 253" class="flow"/>
+  <path d="M 464 204 L 464 253" class="flow"/>
+  <text x="372" y="222" class="tiny">masked</text>
+  <rect x="51" y="256" width="274" height="73" rx="8" fill="#f1dfbb"/>
+  <text x="188" y="286.5" class="formula">R₇ = 0.20 + 0.40</text>
+  <text x="188" y="311.5" class="small">Two positions, one class</text>
+  <rect x="381" y="256" width="141" height="73" rx="8" fill="#f5ebe9"/>
+  <text x="451.5" y="286.5" class="formula">s = 0.10</text>
+  <text x="451.5" y="311.5" class="small">sink mass</text>
+  <path d="M 451 330 L 415 365" class="flow"/>
+  <path d="M 51 293 H 25 V 534 H 50" class="flow"/>
+  <rect x="66" y="367" width="428" height="93" rx="9" fill="#555d66"/>
+  <text x="280" y="397" class="math white">c = sigmoid(g − L) = 0.50</text>
+  <text x="280" y="432" class="math white">a = 1 − c + cs = 0.55</text>
+  <path d="M 195 461 L 160 494" class="flow"/>
+  <path d="M 365 461 L 400 494" class="flow"/>
+  <rect x="53" y="497" width="210" height="74" rx="8" fill="#eda336"/>
+  <text x="158" y="528" class="formula">c R₇ = 0.30</text>
+  <text x="158" y="553" class="small">copy contribution</text>
+  <rect x="297" y="497" width="210" height="74" rx="8" fill="#3f82b7"/>
+  <text x="402" y="528" class="formula white">a q₇ = 0.11</text>
+  <text x="402" y="553" class="small white">base q₇ = 0.20</text>
+  <path d="M 158 573 L 158 609" class="flow"/>
+  <path d="M 402 573 L 402 609" class="flow"/>
+  <rect x="53" y="612" width="331" height="40" fill="#eda336"/>
+  <rect x="384" y="612" width="123" height="40" fill="#3f82b7"/>
+  <text x="218" y="638" class="bold">73.2% copy</text>
+  <text x="445" y="638" class="small white">26.8% base</text>
+  <text x="280" y="682" class="math">p(7) = 0.30 + 0.11 = 0.41</text>
+  <rect x="83" y="708" width="394" height="49" rx="7" fill="#398956"/>
+  <text x="280" y="738.5" class="formula white">Loss = −log p(7) ≈ 0.892</text>
+  </g>
+
+  <!-- (c) Follow the gradient -->
+  <g id="copy-3" transform="translate(1210 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(c) Follow the gradient</text>
+  <text x="280" y="68" class="section">ONE VALID SLOT BEFORE LOSS SCALING</text>
+  <text x="280" y="102" class="bold">How much of p(y) came from copying?</text>
+  <rect x="75" y="121" width="410" height="76" rx="8" fill="#555d66"/>
+  <text x="280" y="153" class="math white">r = c Rᵧ / p(y)</text>
+  <text x="280" y="178" class="small white">Copy responsibility for the target</text>
+  <path d="M 210 199 L 156 234" class="flow"/>
+  <path d="M 350 199 L 404 234" class="flow"/>
+  <rect x="35" y="237" width="224" height="50" rx="7" fill="#3f82b7"/>
+  <text x="147" y="268" class="formula white">1 − r ≈ 0.268</text>
+  <rect x="301" y="237" width="224" height="50" rx="7" fill="#eda336"/>
+  <text x="413" y="268" class="formula">r ≈ 0.732</text>
+  <path d="M 147 289 L 190 323" class="flow"/>
+  <path d="M 413 289 L 370 323" class="flow"/>
+  <rect x="33" y="326" width="494" height="155" rx="9" class="outline"/>
+  <text x="280" y="354" class="section">COUPLED GATE AND LSE DERIVATIVES</text>
+  <text x="280" y="390" class="formula">dg = (1 − r) c(1 − c)(1 − s) / a − r(1 − c)</text>
+  <text x="280" y="426" class="formula">dL = (1 − r) − dg</text>
+  <text x="280" y="460" class="formula">dzᵥ = qᵥ dL − (1 − r) 1[v = y]</text>
+  <path d="M 164 483 L 147 515" class="flow"/>
+  <path d="M 396 483 L 413 515" class="flow"/>
+  <rect x="35" y="518" width="224" height="75" rx="8" fill="#8a729a"/>
+  <text x="147" y="549.5" class="formula white">dh, dC, db</text>
+  <text x="147" y="574.5" class="small white">CCE + target term</text>
+  <rect x="301" y="518" width="224" height="75" rx="8" fill="#8a729a"/>
+  <text x="413" y="549.5" class="formula white">dg, dQ, dKeys, dsink</text>
+  <text x="413" y="574.5" class="small white">pointer and gate</text>
+  <rect x="33" y="622" width="494" height="135" rx="10" class="frame"/>
+  <text x="280" y="651" class="section">OPTIONAL DETACHED SUMS</text>
+  <rect x="50" y="668" width="74" height="36" fill="#fff"/>
+  <text x="87" y="692" class="bold">c</text>
+  <rect x="127" y="668" width="74" height="36" fill="#fff"/>
+  <text x="164" y="692" class="bold">s</text>
+  <rect x="204" y="668" width="74" height="36" fill="#fff"/>
+  <text x="241" y="692" class="small">c(1 − s)</text>
+  <rect x="281" y="668" width="74" height="36" fill="#fff"/>
+  <text x="318" y="692" class="bold">r</text>
+  <rect x="358" y="668" width="74" height="36" fill="#fff"/>
+  <text x="395" y="692" class="bold">hit</text>
+  <rect x="435" y="668" width="74" height="36" fill="#fff"/>
+  <text x="472" y="692" class="bold">1</text>
+  <text x="280" y="735" class="small">Sum over valid slots, then divide by their count.</text>
+  </g>
+
+  <!-- Legend -->
+  <rect x="30" y="916" width="1740" height="60" rx="10" fill="#f4f6f7" stroke="#dce2e6"/>
+  <rect x="56" y="936" width="25" height="20" fill="#3f82b7"/>
+  <text x="91" y="952" class="small" style="text-anchor:start">vocabulary</text>
+  <rect x="223" y="936" width="25" height="20" fill="#eda336"/>
+  <text x="258" y="952" class="small" style="text-anchor:start">source match</text>
+  <rect x="414" y="936" width="25" height="20" fill="#bd665c"/>
+  <text x="449" y="952" class="small" style="text-anchor:start">row statistic</text>
+  <rect x="587" y="936" width="25" height="20" fill="#4da568"/>
+  <text x="622" y="952" class="small" style="text-anchor:start">mixture</text>
+  <rect x="731" y="936" width="25" height="20" fill="#8a729a"/>
+  <text x="766" y="952" class="small" style="text-anchor:start">gradient</text>
+  <text x="1740" y="952" class="small" style="text-anchor:end">N = B × T rows  ·  D features  ·  V classes  ·  S sources  ·  pointer scores [B, T, S]</text>
+</svg>

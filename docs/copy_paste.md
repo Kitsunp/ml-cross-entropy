@@ -5,6 +5,39 @@ without materializing a `[batch, predicted_tokens, vocabulary]` logit tensor.
 It is a CUDA operation and supports `torch.compile`; callers should keep a
 separate dense reference when CPU execution is required.
 
+[![Valid-row compaction, repeated source IDs, mixture probabilities and the backward pass](../assets/copy_paste_kernel.svg)](../assets/copy_paste_kernel.svg)
+
+<details>
+<summary>How repeated source IDs affect the loss</summary>
+
+**(a) Vocabulary pass.** Rows 0, 2, 3 and 5 contain at least one valid target.
+The prefix sum packs their indices into a buffer of length `N = B * T`.
+The sentinel `N` fills the two unused entries. The hidden states stay in
+place. The CCE projection reads through this index buffer and skips empty
+tiles. Pointer scores still occupy `[B, T, S]`.
+[Packing and scattering](../cut_cross_entropy/copy_paste.py)
+
+**(b) One prediction.** Let `q` denote the vocabulary softmax and `R` the
+pointer probabilities summed by source ID. For target 7, the two visible
+matches give `R[7] = 0.20 + 0.40`. With gate 0.50 and sink 0.10, the
+vocabulary retains mass 0.55. Its contribution to the target is
+`0.55 * 0.20 = 0.11`. Copying contributes `0.50 * 0.60 = 0.30`.
+The loss is `-log(0.41)` in nats. The kernel combines the two contributions
+in log space.
+
+**(c) Backward and reporting.** Here `d` denotes the derivative of one
+unweighted target loss. The target responsibility `r = 0.30 / 0.41` leaves
+the direct derivative with respect to the negative target logit at `1 - r`.
+The gate also depends on the vocabulary normalizer, hence
+`dL = (1 - r) - dg`. The pointer derivatives propagate through scores,
+keys, queries and the sink logit. In the six detached sums, `hit` means
+the target was available to copy. It is independent of its Top-k rank.
+[Sparse mixture and derivatives](../cut_cross_entropy/copy_paste.py)
+
+</details>
+
+## Equation and API
+
 For vocabulary logits `z`, `L = logsumexp(z)`, copy-gate logit `g`, and a
 pointer softmax over the causal context plus its sink, define
 
