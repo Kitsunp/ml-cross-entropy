@@ -36,7 +36,14 @@ def _scaled_gradient_cast_kernel(
     offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
     mask = offsets < n_elements
     values = tl.load(Input + offsets, mask=mask, other=0.0).to(tl.float32)
-    tl.store(Output + offsets, values * inverse_scale, mask=mask)
+    result = values * inverse_scale
+    if Output is None:
+        # The private FP16 accumulator is dead. Each lane reads and rewrites
+        # its own two bytes. Bitcast only after the normal FP32 -> BF16 round.
+        bits = result.to(tl.bfloat16).to(tl.float16, bitcast=True)
+        tl.store(Input + offsets, bits, mask=mask)
+    else:
+        tl.store(Output + offsets, result, mask=mask)
 
 
 @triton.jit
@@ -61,16 +68,25 @@ def _scaled_gradient_cast_mu_kernel(
     vocab_size = tl.load(VocabSize)
     d_out = tl.load(dOut)
     mu_gradient = d_out * (2.0 * mu_loss_lambda / vocab_size) * mu
-    tl.store(Output + offsets, values * inverse_scale + mu_gradient, mask=mask)
+    result = values * inverse_scale + mu_gradient
+    if Output is None:
+        bits = result.to(tl.bfloat16).to(tl.float16, bitcast=True)
+        tl.store(Input + offsets, bits, mask=mask)
+    else:
+        tl.store(Output + offsets, result, mask=mask)
 
 
 def _finalize_scaled_gradient(
     gradient: torch.Tensor,
     output_dtype: torch.dtype,
     scale: float,
+    *,
+    consume: bool = False,
 ) -> torch.Tensor:
+    """Only consume an internal accumulator with no outstanding users."""
     assert gradient.is_contiguous()
-    output = torch.empty_like(gradient, dtype=output_dtype)
+    reuse = consume and gradient.dtype == torch.float16 and output_dtype == torch.bfloat16
+    output = None if reuse else torch.empty_like(gradient, dtype=output_dtype)
     _scaled_gradient_cast_kernel[(triton.cdiv(gradient.numel(), 256),)](
         gradient,
         output,
@@ -79,7 +95,7 @@ def _finalize_scaled_gradient(
         BLOCK=256,
         num_warps=4,
     )
-    return output
+    return gradient.view(torch.bfloat16) if output is None else output
 
 
 def _finalize_scaled_gradient_with_mu(
@@ -90,13 +106,16 @@ def _finalize_scaled_gradient_with_mu(
     mu_vocab_size: torch.Tensor,
     d_out: torch.Tensor,
     mu_loss_lambda: float,
+    *,
+    consume: bool = False,
 ) -> torch.Tensor:
     """Cast dC and add μ-loss without a second read/write over the FP32 buffer."""
     assert gradient.is_contiguous()
     assert mu.ndim == 1 and mu.numel() == gradient.size(1)
     assert mu_vocab_size.numel() == 1
     assert d_out.numel() == 1
-    output = torch.empty_like(gradient, dtype=output_dtype)
+    reuse = consume and gradient.dtype == torch.float16 and output_dtype == torch.bfloat16
+    output = None if reuse else torch.empty_like(gradient, dtype=output_dtype)
     _scaled_gradient_cast_mu_kernel[(triton.cdiv(gradient.numel(), 256),)](
         gradient,
         output,
@@ -110,7 +129,7 @@ def _finalize_scaled_gradient_with_mu(
         BLOCK=256,
         num_warps=4,
     )
-    return output
+    return gradient.view(torch.bfloat16) if output is None else output
 
 
 def _fp16_accum_scale(grad_scale: float, max_weight: float = 1.0) -> float:
@@ -1186,9 +1205,10 @@ def cce_backward_kernel(
                     mu_vocab_size,
                     do,
                     mu_loss_lambda,
+                    consume=True,
                 )
             else:
-                dc = _finalize_scaled_gradient(dc, c_info.dtype, dc_accum_scale)
+                dc = _finalize_scaled_gradient(dc, c_info.dtype, dc_accum_scale, consume=True)
         else:
             if fused_mu_cast:
                 assert mu_vocab_size is not None
@@ -1201,13 +1221,16 @@ def cce_backward_kernel(
                     mu_vocab_size,
                     do,
                     mu_loss_lambda,
+                    consume=True,
                 )
             else:
                 dc = dc.to(dtype=c_info.dtype)
 
     if de is not None:
         if de_accum_scale != 1.0:
-            de = _finalize_scaled_gradient(de, e_info.dtype, de_accum_scale)
+            de = _finalize_scaled_gradient(
+                de, e_info.dtype, de_accum_scale, consume=not reduce_e_grad
+            )
         else:
             de = de.to(dtype=e_info.dtype)
 
