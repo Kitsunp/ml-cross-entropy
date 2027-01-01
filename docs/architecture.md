@@ -15,9 +15,9 @@ Masking and MiLe are optional. Plain CCE takes hidden states, a classifier and l
 | During training | Diagram | Guide |
 |---|---|---|
 | Select inputs | [MEAP](../assets/meap_kernel.svg) | [Mask positions](meap.md) |
-| Generate embeddings | [Leviathan](../assets/leviathan_kernel.svg) · [Kernel memory](../assets/leviathan_execution.svg) | [From ID to vector](leviathan-triton.md) |
+| Generate embeddings | [Leviathan base](../assets/leviathan_kernel.svg) · [Memory](../assets/leviathan_execution.svg) · [Backward](../assets/leviathan_backward.svg) | [From ID to vector](leviathan-triton.md) · [Measured checkpoints](research/leviathan-kernel.md) |
 | Project the vocabulary | [CCE](../assets/cce_kernel.svg) | [Tiled reductions](cce-blackwell-update-2.md) |
-| Weight token losses | [MiLe](../assets/mile_kernel.svg) | [Group means](mile.md) |
+| Weight token losses | [MiLe](../assets/mile_kernel.svg) · [F2 and R2](../assets/mile_residual.svg) | [Group means](mile.md) · [Long runs](research/long-runs.md) |
 | Regularize the classifier | [μ-loss](../assets/mu_loss_kernel.svg) | [Mean and gradient](mu_loss.md) |
 
 <details>
@@ -34,4 +34,4 @@ Masking and MiLe are optional. Plain CCE takes hidden states, a classifier and l
 
 </details>
 
-[API](../README.md) · [Research and measurements](mile-research.md) · [Diagram history](history/README.md)
+[API](../README.md) · [Training notices](training-notices.md) · [Research and measurements](research/long-runs.md) · [Diagram history](history/README.md)

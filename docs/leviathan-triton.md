@@ -1,5 +1,7 @@
 # Leviathan Triton integration
 
+[Token 27 from digits to embedding](../assets/leviathan_kernel.svg) · [Saved tensors](../assets/leviathan_execution.svg) · [Gradient layout](../assets/leviathan_backward.svg) · [Kernel measurements](research/leviathan-kernel.md)
+
 This repository contains an optional `cut_cross_entropy.leviathan` package.
 It adds the Triton LEV embedding kernel without copying NeoLLM's transformer
 model or changing the existing CCE implementation.

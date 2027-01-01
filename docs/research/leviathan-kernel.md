@@ -2,7 +2,7 @@
 
 [Token 27](../../assets/leviathan_kernel.svg) · [Native execution](../../assets/leviathan_execution.svg) · [Probe](../../benchmark/leviathan_saved_state.py) · [Model operators](../model-operators-audit.md)
 
-**The five native checkpoints occupy 21.25 MiB.** The probe checked the shapes,
+**The five native checkpoints occupy 21.25 MiB at the shape below.** The probe checked the shapes,
 dtypes and distinct backing storages of a real BF16 forward. It also found a
 backward error when token and head counts matched. The fix preserves the
 forward map.
@@ -52,6 +52,8 @@ the caller's checkpoint.
 For a random upstream gradient at $N=8$, relative L2 error against the FP32
 generator fell from 0.95358 to 0.00521 for the output weights and from
 0.98765 to 0.01173 for the codebooks. Forward error stayed at 0.00518.
+
+[![Square token and head axes produce valid shapes but incorrect assignments](../../assets/leviathan_backward.svg)](../../assets/leviathan_backward.svg)
 
 ## A spline zero differs from a product zero
 
@@ -105,16 +107,36 @@ within $1.2\times10^{-7}$ in FP32.
 
 | BF16 path | Checkpoints MiB | Additional peak MiB | Median forward + backward ms |
 |---|---:|---:|---:|
-| Dense | 21.25 | 92.01 | 6.700 |
-| Shared seed with incoming gradient | 21.25 | 91.01 | 6.580 |
-| FP16 normalized projection | 13.25 | 76.01 | 6.656 |
-| Compact | 21.25 | 92.01 | 4.924 |
+| Dense | 21.25 | 70.76 | 6.401 |
+| Shared seed with incoming gradient | 21.25 | 70.76 | 6.395 |
+| FP16 normalized projection | 13.25 | 62.76 | 5.894 |
+| Compact | 21.25 | 70.76 | 5.049 |
 
 One RTX 5070 Ti, Torch 2.14.0+cu132, seed 1729. Three warmups and ten CUDA
 event samples per path, with a 39.83 MiB allocated baseline. The peak includes
-temporary buffers and gradients. The mode flag was stored on CUDA in this
+temporary buffers and gradients. The mode flag was stored on the CPU in this
 run. Check `flag_device` when comparing revisions. The comparison against
 FP32 uses only the first 17 rows. The largest
 relative gradient error across six parameter tensors was 0.01145 or less.
 These measurements isolate the generator and its backward pass. They exclude
 the decoder, loss and optimizer. The compact route remains opt-in.
+
+## What changed at the autograd boundary?
+
+When autograd materialized a zero upstream derivative for every unused checkpoint output, it allocated another 21.25 MiB on this shape. The operator now asks for absent derivatives to remain absent. It also keeps the eight-byte dispatch flag on the host to avoid reading a device scalar during backward. Both changes preserve the five checkpoints themselves.
+
+| Paired measurement | Before | After | Median paired time change |
+|---|---:|---:|---:|
+| Generator forward and backward, 4,096 positions, 8 pairs | 8.183 ms | 6.982 ms | −14.66% |
+| Same measurement with a fence on each iteration | 8.606 ms | 8.151 ms | −5.37% |
+| Generator additional peak | 92.01 MiB | 70.76 MiB | — |
+| Two-block Transformer, classifier and AdamW, 6 pairs | 7.677 ms | 6.687 ms | −13.38% |
+| Total peak in that Transformer | 285.0 MiB | 283.0 MiB | — |
+
+The [generator comparison](../../benchmark/compare_leviathan.py) used revisions `a861879` and `55e5f1a`, 6 warmups, 32 iterations per block, BF16 and a single RTX 5070 Ti. Paired changes ranged from −18.26% to −9.30% for asynchronous blocks and −12.45% to +0.85% with synchronization at every iteration. Reporting host submission alone would overstate the saving because waiting moved to the final fence.
+
+The [Transformer probe](../../benchmark/compare_leviathan_lm.py) used synthetic windows of 8 × 128 IDs, width 512, an 8,192-class head, 6 warmups, 16 asynchronous and 16 fenced updates. It compares the earlier revision with the subsequent working tree, including CCE changes. Initial validation logits matched exactly. Final validation CE differed by at most 0.000448 nats. All six wall-time differences were negative, ranging from −23.33% to −6.81%. Peak allocation depends on which operators overlap. This short synthetic run cannot establish long-term convergence.
+
+## A product-only control
+
+With 4,096 rows of 128 precomputed coordinate factors, a single zero and remaining product −6, the signed-epsilon derivative at zero was 0. [LP2](operator-register.md) returned −6.00000048. The [standalone Triton comparison](../../benchmark/leviathan_product_triton.py) measured 6.197 and 6.202 microseconds for the captured pair of operations, each with 2,105,344 bytes of extra eager peak memory. It already has the factors in memory. Integrating this into the full kernel would require a separate storage or recomputation decision. The shipping operator retains the original convention.

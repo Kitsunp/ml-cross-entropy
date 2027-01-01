@@ -6,7 +6,7 @@ The numerical corrections apply to existing calls. The experimental concentratio
 
 ## Does less concentration improve prediction?
 
-**It helped at γ = 16. Ordinary CE won the longer run.** The table shows mean unweighted validation loss in nats per byte on [Tiny Shakespeare](https://github.com/karpathy/char-rnn/tree/master/data/tinyshakespeare). Lower is better. We used the same initialization and training windows for each objective within a seed.
+**It helped at γ = 16. Ordinary CE won this 880-step screen.** See [the 14,080-step comparisons](research/long-runs.md) for the later reversal and the second corpus. The table shows mean unweighted validation loss in nats per byte on [Tiny Shakespeare](https://github.com/karpathy/char-rnn/tree/master/data/tinyshakespeare). Lower is better. We used the same initialization and training windows for each objective within a seed.
 
 | Training objective | 220 updates | 880 updates |
 |---|---:|---:|

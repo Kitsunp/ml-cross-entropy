@@ -12,7 +12,9 @@ As language models grow ever larger, so do their vocabularies. This has shifted 
 
 [![Six tokens through masking, tiled CCE, grouped MiLe and the classifier gradient](assets/training_architecture.svg)](docs/architecture.md)
 
-[Follow the green token](docs/architecture.md) · [MiLe research and benchmarks](docs/mile-research.md) · [Diagram history](docs/history/README.md)
+[Follow the green token](docs/architecture.md) · [Leviathan base](assets/leviathan_kernel.svg) · [Training notices](docs/training-notices.md) · [Diagram history](docs/history/README.md)
+
+**Research status.** Standard CE remains the default. The [paired long runs](docs/research/long-runs.md) show opposite outcomes on two byte corpora. Check the [experiment register](docs/research/formulations.md) before repeating a trial and the [Leviathan measurements](docs/research/leviathan-kernel.md) for memory and gradient checks.
 
 ## Getting started
 

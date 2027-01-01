@@ -10,6 +10,18 @@ and the [implementation history](history/README.md) for changes by commit.
 
 [![Three panels show streaming CCE statistics, per-population MiLe normalization with an optional ESS floor, and the weighted backward pass](../assets/mile_kernel.svg)](../assets/mile_kernel.svg)
 
+### Optional target-dependent rules
+
+Use `mile_enabled=True, mile_rule="target_residual"` for F2 or
+`mile_enabled=True, mile_rule="confidence_residual"` for R2 with
+`linear_cross_entropy`. The matching argument of `linear_mile_loss` is `rule`.
+Both use γ = 1, a zero ESS floor and one target per position. F2 uses
+$1+2(1-p_y)$. R2 multiplies the residual by $1-H/\log V$. They share the
+group normalization and detach the multiplier. F2 needs no entropy moment.
+The original MiLe objective uses the entropy rule. See the [two-row example](../assets/mile_residual.svg),
+[bias derivation](research/residual-theory.md) and [long runs](research/long-runs.md).
+Evaluate with ordinary CE and the same valid targets.
+
 <details>
 <summary>How two weights become 0.5 and 1.5</summary>
 
