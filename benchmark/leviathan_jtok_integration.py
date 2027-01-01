@@ -15,6 +15,10 @@ The harness exercises a real training-shaped path::
                   -> Linear/LayerNorm seed coordinate
                   -> several JTok/JTok-M layers -> loss -> backward -> AdamW
 
+The optimizer has zero learning rate. This is a compiler and gradient probe.
+The signal fixture uses direct coefficients near one and averages the JTok-M
+balance loss over layers. Use --fixture legacy to reproduce earlier reports.
+
 Examples (run in the CUDA environment)::
 
     # Validate the model-free partitioned-compile path.
@@ -57,6 +61,11 @@ from typing import Any, Callable, Iterable
 import torch
 from torch import nn
 from torch.nn import functional as F
+
+if __package__:
+    from .jtok_fixture import direct_coefficients, gradient_health
+else:
+    from jtok_fixture import direct_coefficients, gradient_health
 
 # ``python benchmark/<file>.py`` puts ``benchmark/`` rather than the
 # repository root on ``sys.path``.  Make the runner self-contained instead of
@@ -170,6 +179,7 @@ class IntegrationLayer(nn.Module):
         backend: str,
         dtype: torch.dtype,
         residual_scale: float,
+        fixture: str = "signal",
     ) -> None:
         super().__init__()
         self.variant = variant
@@ -184,7 +194,7 @@ class IntegrationLayer(nn.Module):
         self.proj = nn.Linear(hidden, hidden, bias=False, dtype=dtype)
         self.norm = nn.LayerNorm(hidden, dtype=dtype)
         self.spline_coeff = nn.Parameter(
-            torch.randn(self.experts, modes, d_seed, knots, dtype=dtype) * 0.15
+            direct_coefficients(self.experts, modes, d_seed, knots, dtype, fixture)
         )
         self.W_out = nn.Parameter(
             torch.randn(self.experts, modes, hidden, dtype=dtype) * 0.2
@@ -257,6 +267,7 @@ class LeviathanJTokIntegration(nn.Module):
         self.experts = args.experts if args.variant == "jtokm" else 1
         self.top_k = args.top_k if args.variant == "jtokm" else 1
         self.aux_weight = args.aux_weight
+        self.fixture = args.fixture
         self.lev_config = LeviathanConfig(
             vocab_size=args.vocab_size,
             hidden_size=args.hidden,
@@ -287,6 +298,7 @@ class LeviathanJTokIntegration(nn.Module):
                     backend=backend,
                     dtype=args.dtype,
                     residual_scale=residual_scale,
+                    fixture=self.fixture,
                 ).cuda()
                 for _ in range(args.layers)
             )
@@ -349,13 +361,17 @@ class LossWrapper(nn.Module):
     ) -> torch.Tensor:
         hidden, stats = self.model(input_ids, valid_mask)
         loss = hidden.float().square().mean()
-        if self.model.variant == "jtokm":
+        if self.model.variant == "jtokm" and stats:
+            # Scale each summand directly. No auxiliary stack is needed.
+            weight = self.model.aux_weight
+            if self.model.fixture == "signal":
+                weight /= len(stats)
             for item in stats:
                 loss = loss + jtokm_auxiliary_loss(
                     item,
                     num_experts=self.model.experts,
                     top_k=self.model.top_k,
-                    weight=self.model.aux_weight,
+                    weight=weight,
                 )
         return loss
 
@@ -487,13 +503,29 @@ def _run(args: argparse.Namespace) -> dict[str, Any]:
         elapsed_ms.append(start.elapsed_time(end))
         losses.append(float(loss.float().cpu()))
 
+    # Freeze counters before inspecting parameters or moving gradients to CPU.
+    stable_allocated = torch.cuda.max_memory_allocated()
+    stable_reserved = torch.cuda.max_memory_reserved()
+    health = (
+        gradient_health(model, inputs[1])
+        if model.variant != "leviathan"
+        else {"status": "not_applicable", "layers": []}
+    )
     finite = all(
         torch.isfinite(parameter).all().item()
         for parameter in wrapper.parameters()
         if parameter.requires_grad
-    ) and all(math.isfinite(value) for value in losses)
+    ) and all(math.isfinite(value) for value in losses) and health["status"] != "nonfinite"
+    active = health["status"] in ("active", "not_applicable")
     return {
-        "status": "pass" if finite else "nonfinite",
+        "status": "nonfinite" if not finite else "pass" if active else health["status"],
+        "fixture": args.fixture if model.variant != "leviathan" else None,
+        "aux_reduction": (
+            ("mean" if args.fixture == "signal" else "sum") if model.variant == "jtokm" else None
+        ),
+        "optimizer_lr": 0.0 if args.optimizer_step else None,
+        "gradient_health": health,
+        "timing_scope": "integration" if active and finite else "diagnostic_only",
         "seed": args.seed,
         "backend": args.backend,
         "variant": args.variant,
@@ -534,14 +566,10 @@ def _run(args: argparse.Namespace) -> dict[str, Any]:
             "cold_peak_reserved_bytes": cold_peak_reserved,
             "baseline_allocated_bytes": baseline_allocated,
             "baseline_reserved_bytes": baseline_reserved,
-            "stable_peak_allocated_bytes": torch.cuda.max_memory_allocated(),
-            "stable_peak_reserved_bytes": torch.cuda.max_memory_reserved(),
-            "incremental_peak_allocated_bytes": (
-                torch.cuda.max_memory_allocated() - baseline_allocated
-            ),
-            "incremental_peak_reserved_bytes": (
-                torch.cuda.max_memory_reserved() - baseline_reserved
-            ),
+            "stable_peak_allocated_bytes": stable_allocated,
+            "stable_peak_reserved_bytes": stable_reserved,
+            "incremental_peak_allocated_bytes": stable_allocated - baseline_allocated,
+            "incremental_peak_reserved_bytes": stable_reserved - baseline_reserved,
         },
         "cuda_device": torch.cuda.get_device_name(0),
         "capability": list(torch.cuda.get_device_capability(0)),
@@ -564,6 +592,10 @@ def _parse_args() -> argparse.Namespace:
         help="Baseline Leviathan-only path or the opt-in JTok/JTok-M extension.",
     )
     parser.add_argument("--backend", choices=("torch", "triton"), default="triton")
+    parser.add_argument(
+        "--fixture", choices=("signal", "legacy"), default="signal",
+        help="Direct coefficients near one and mean balance, or the historical probe.",
+    )
     parser.add_argument("--compiled", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--fullgraph", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument(
@@ -574,7 +606,7 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--expected-status",
-        choices=("any", "pass", "error"),
+        choices=("any", "pass", "error", "dead_surface", "partial_signal"),
         default="any",
         help="Regression expectation; does not change runtime behavior.",
     )
@@ -656,6 +688,7 @@ def main() -> None:
             "seed": args.seed,
             "backend": args.backend,
             "variant": args.variant,
+            "fixture": args.fixture,
             "compiled": args.compiled,
             "fullgraph": args.fullgraph if args.compiled else None,
             "disable_cudagraphs": args.disable_cudagraphs,
