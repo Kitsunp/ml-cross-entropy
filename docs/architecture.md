@@ -15,6 +15,7 @@ Masking and MiLe are optional. Plain CCE takes hidden states, a classifier and l
 | During training | Diagram | Guide |
 |---|---|---|
 | Select inputs | [MEAP](../assets/meap_kernel.svg) | [Mask positions](meap.md) |
+| Generate embeddings | [Leviathan](../assets/leviathan_kernel.svg) · [Kernel memory](../assets/leviathan_execution.svg) | [From ID to vector](leviathan-triton.md) |
 | Project the vocabulary | [CCE](../assets/cce_kernel.svg) | [Tiled reductions](cce-blackwell-update-2.md) |
 | Weight token losses | [MiLe](../assets/mile_kernel.svg) | [Group means](mile.md) |
 | Regularize the classifier | [μ-loss](../assets/mu_loss_kernel.svg) | [Mean and gradient](mu_loss.md) |
@@ -26,7 +27,7 @@ Masking and MiLe are optional. Plain CCE takes hidden states, a classifier and l
 |---|---|---|
 | Predict several targets | [Patches](../assets/patch_kernel.svg) | [Patch training](patch-training.md) |
 | Mix vocabulary and copy probabilities | [Copy-Paste](../assets/copy_paste_kernel.svg) | [Mixture loss](copy_paste.md) |
-| Build token representations | [Leviathan and JTok](../assets/leviathan_jtok_kernel.svg) | [Embeddings](leviathan-triton.md) · [Routing](leviathan-jtok.md) |
+| Reuse the seed | [Leviathan and JTok](../assets/leviathan_jtok_kernel.svg) | [Routing](leviathan-jtok.md) |
 | Normalize states | [PolyNorm and SiameseNorm](../assets/normalization_kernels.svg) | [Powers](polynorm-cute.md) · [Streams](siamesenorm.md) |
 | Rotate shared keys | [REPO-GRAPE](../assets/repo_grape_kernel.svg) | [Positions](repo-grape-triton.md) |
 | Evaluate predictions | [Top-k and perplexity](../assets/metrics_kernel.svg) | [Metrics](metrics.md) |

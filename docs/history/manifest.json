@@ -43,7 +43,12 @@
     },
     "leviathan": {
       "label": "Leviathan",
-      "svg": "leviathan_jtok_kernel.svg",
+      "svg": "leviathan_kernel.svg",
+      "guide": "leviathan-triton.md"
+    },
+    "leviathan-execution": {
+      "label": "LEV checkpoints",
+      "svg": "leviathan_execution.svg",
       "guide": "leviathan-triton.md"
     },
     "jtok": {
@@ -137,14 +142,14 @@
       "topics": [
         {
           "key": "leviathan-dispatch",
-          "references": ["leviathan"],
+          "references": ["leviathan", "leviathan-execution"],
           "title": "Leviathan dispatch",
           "caption": "Let CUDA launch failures reach the caller.",
           "summary": "Leviathan added optional Triton embeddings, a chunked autograd fallback and parallel head scheduling. The compiler boundary propagates launch errors so a failed CUDA stream receives no fallback work."
         },
         {
           "key": "leviathan-head-branch",
-          "references": ["leviathan"],
+          "references": ["leviathan-execution"],
           "title": "Independent head scheduling",
           "caption": "PR #14 and PR #15 have the same Git tree.",
           "summary": "PR #14 merged into a side branch. PR #15 applied the same scheduling change to main.",

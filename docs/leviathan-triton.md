@@ -10,14 +10,17 @@ The integration has three entry points:
 - `LeviathanForCausalLM` demonstrates the LEV embedding plus the existing
   `linear_cross_entropy` loss.
 - `replace_leviathan_generator` creates a state-dict-compatible adapter for a
-  model that already owns `model.token_generator`.
+  model that already owns `model.token_generator`. Install it **before** creating
+  the optimizer, wrapping with FSDP or compiling. The first replacement creates
+  new parameter objects, even though their state-dict names stay the same.
 
 On CUDA, supported BF16 configurations use the Triton forward/backward path.
-Unsupported shapes, CPU execution, disabled use, and Triton launch failures
-fall back to the differentiable dict-based reference path. It keeps the
-original parameter tensors connected to autograd and honors an explicit
-`knot_grid`. `LeviathanGenerator` creates its trainable tensors in
-`config.dtype`, so `.cuda()` alone is sufficient to select the BF16 kernel.
+The [NeoLLM adapter](../cut_cross_entropy/leviathan/neollm.py) keeps its
+original forward on CPU, with unsupported configurations or when disabled.
+The [compiler boundary](../cut_cross_entropy/leviathan/compiler.py) can use a
+differentiable reference with the supplied parameters and `knot_grid` for
+unsupported metadata. It propagates runtime launch failures. Compact spline
+and observed training runs require native checkpoints at that boundary.
 When gradients are disabled—or all generator parameters are frozen—a separate
 CUDA boundary runs the forward with `save_intermediates=False` and avoids
 allocating the training checkpoints.
@@ -28,6 +31,41 @@ has one graph and zero breaks under the default Dynamo configuration. The
 compact CCE consumer can still report a break at CCE's pre-existing
 `cut_cross_entropy.cce_forward` dynamic-output operator; this integration does
 not enable a config flag or modify that CCE operator.
+
+## How one ID becomes an embedding
+
+[![Worked example with codebooks, quadratic splines and two projected heads](../assets/leviathan_kernel.svg)](../assets/leviathan_kernel.svg)
+
+**Paper and implementation.** The [original LEV equations, §3.1](https://arxiv.org/pdf/2601.22040#page=3) give each coordinate a learned spline scale. The [local generator](../cut_cross_entropy/leviathan/core.py) uses a fixed distance multiplier of `num_knots - 1`. It learns the projections, normalization and spline coefficients. Its signed product also adds an epsilon. Use the [separate JTok figure](leviathan-jtok.md) only when the model reuses the seed.
+
+<details>
+<summary>Reproduce ID 27, including the two output matrices</summary>
+
+The three codebooks have four rows each. ID 27 selects rows 1, 2 and 3 in order. Their sum is the two-dimensional seed $[1,-1]$. For the example, make the head projections zero and keep zero LayerNorm biases, so all coordinates equal 0.5. The three normalized quadratic basis values are $[1/8,3/4,1/8]$.
+
+For the first mode in head A, use coefficients $[1,1.4,1]$ for coordinate 1 and constant 0.8 for coordinate 2. The product is approximately 1.04. For mode 2, use constants 1 and 0.6. Head B uses constant factors yielding 1 and 0.5. The output matrices below make both contributions in panel (c) explicit.
+
+$$
+W_A=\begin{bmatrix}1&0&1&0\\0&1&0&1\end{bmatrix},\qquad
+W_B=\begin{bmatrix}-0.04&0&-1.04&0\\0&0.8&0&0.8\end{bmatrix}.
+$$
+
+The final vector is $[1,1,0,1]$ to the precision shown. The [example test](../tests/test_leviathan_diagram.py) runs the actual reference generator. The small example uses the reference, while the next diagram describes a larger native geometry.
+
+</details>
+
+## What survives the forward pass
+
+[![Triton forward tiles, checkpoint sizes and recomputed spline derivatives](../assets/leviathan_execution.svg)](../assets/leviathan_execution.svg)
+
+<details>
+<summary>Where the 21.25 MiB come from</summary>
+
+For $N$ valid inputs, $h$ heads, seed width $d$ and rank $r$, the five illustrated [saved buffers](../cut_cross_entropy/leviathan/forward_impl.py) occupy $2Nd+4hNd+8hN+2Nhr$ bytes with default checkpoint types. For $N=4096$, $h=8$, $d=128$ and $r=64$, this gives 21.25 MiB. IDs, parameter references, flags, output, forward scratch, gradients and allocator reserve are outside this sum.
+
+The [fused backward](../cut_cross_entropy/leviathan/backward_dot_kernels.py) rebuilds the basis and factors in tiles. The 256 and 1,024 MiB values show what full dense FP32 arrays of those shapes would occupy. No measured speed or memory saving is inferred from those sizes. A masked input sends its embedding gradient to the mask vector. The optional JTok route can still contribute to the shared seed gradient.
+
+</details>
 
 ## SM120 tensor-core specialization
 
@@ -68,10 +106,12 @@ bound on the modes. Large *unmasked* products can still grow or overflow.
 
 For long-token workloads the fused backward uses `BLOCK_M=128`,
 `BLOCK_D=1`, `BLOCK_R=64`, four warps, and one software stage. Short inputs
-keep `BLOCK_M=32`. The forward dot kernel uses BM32/w4/s1 with a split-head
-grid on SM120 and unrolls its per-seed loop by four. Larger tiles, gather
-fusion, TF32x3, and a cuBLAS replacement were measured and rejected because
-they were slower or used more memory.
+keep `BLOCK_M=32`. In the [forward launcher](../cut_cross_entropy/leviathan/forward_impl.py),
+the dot path uses a fused gather by default for seed widths up to 128.
+That path uses one head group and eight warps. With a separate gather,
+the split-head policy can select four warps. The
+[shared-seed entry point](leviathan-jtok.md) explicitly requests fusion when
+supported. Earlier launch comparisons below describe their original settings.
 
 The backward keeps `dM` and `M` independent and multiplies them after loading
 both as FP32. An in-place BF16 premultiplication was slightly faster in an

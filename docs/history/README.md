@@ -162,7 +162,7 @@ Device-scalar seeds let MEAP vary masks between steps. Custom operators expose s
 
 Leviathan added optional Triton embeddings, a chunked autograd fallback and parallel head scheduling. The compiler boundary propagates launch errors so a failed CUDA stream receives no fallback work.
 
-**Current implementation** · [Leviathan](../leviathan-triton.md) ([SVG](../../assets/leviathan_jtok_kernel.svg))
+**Current implementation** · [Leviathan](../leviathan-triton.md) ([SVG](../../assets/leviathan_kernel.svg)) · [LEV checkpoints](../leviathan-triton.md) ([SVG](../../assets/leviathan_execution.svg))
 
 | Position | Commit | Change |
 | ---: | --- | --- |
@@ -189,7 +189,7 @@ Leviathan added optional Triton embeddings, a chunked autograd fallback and para
 
 PR #14 merged into a side branch. PR #15 applied the same scheduling change to main.
 
-**Related current implementation** · [Leviathan](../leviathan-triton.md) ([SVG](../../assets/leviathan_jtok_kernel.svg))
+**Related current implementation** · [LEV checkpoints](../leviathan-triton.md) ([SVG](../../assets/leviathan_execution.svg))
 
 | Position | Commit | Change |
 | ---: | --- | --- |
@@ -262,7 +262,7 @@ One hidden row shares its vocabulary log-sum-exp across multiple target slots. A
 
 MEAP gained a dedicated embedding and optional group weighting in MiLe. REPO-GRAPE is a separate positional operator. Leviathan selects tensor-core kernels by geometry.
 
-**Current implementation** · [MEAP](../meap.md) ([SVG](../../assets/meap_kernel.svg)) · [REPO-GRAPE](../repo-grape-triton.md) ([SVG](../../assets/repo_grape_kernel.svg)) · [Leviathan](../leviathan-triton.md) ([SVG](../../assets/leviathan_jtok_kernel.svg))
+**Current implementation** · [MEAP](../meap.md) ([SVG](../../assets/meap_kernel.svg)) · [REPO-GRAPE](../repo-grape-triton.md) ([SVG](../../assets/repo_grape_kernel.svg)) · [Leviathan](../leviathan-triton.md) ([SVG](../../assets/leviathan_kernel.svg))
 
 | Position | Commit | Change |
 | ---: | --- | --- |
@@ -389,7 +389,7 @@ The loss combines CCE with a causal copy distribution, merging repeated source I
 
 Masking precedes exponentiation and gradient contractions on discarded MEAP rows. The JTok seed remains available, and large products on unmasked rows can still overflow.
 
-**Current implementation** · [Leviathan](../leviathan-triton.md) ([SVG](../../assets/leviathan_jtok_kernel.svg)) · [MEAP](../meap.md) ([SVG](../../assets/meap_kernel.svg))
+**Current implementation** · [Leviathan](../leviathan-triton.md) ([SVG](../../assets/leviathan_kernel.svg)) · [MEAP](../meap.md) ([SVG](../../assets/meap_kernel.svg))
 
 | Position | Commit | Change |
 | ---: | --- | --- |
