@@ -26,14 +26,24 @@ from cut_cross_entropy.vocab_parallel.utils import vp_reduce_e_grad
 
 
 @triton.jit
+def _gradient_cast_offsets(pid, BLOCK: tl.constexpr, WIDE: tl.constexpr):
+    # Widen before the multiply. The first overflowing tile starts at 2**31.
+    if WIDE:
+        return pid.to(tl.int64) * BLOCK + tl.arange(0, BLOCK)
+    else:
+        return pid * BLOCK + tl.arange(0, BLOCK)
+
+
+@triton.jit
 def _scaled_gradient_cast_kernel(
     Input,
     Output,
     n_elements,
     inverse_scale,
     BLOCK: tl.constexpr,
+    WIDE: tl.constexpr,
 ):
-    offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    offsets = _gradient_cast_offsets(tl.program_id(0), BLOCK, WIDE)
     mask = offsets < n_elements
     values = tl.load(Input + offsets, mask=mask, other=0.0).to(tl.float32)
     result = values * inverse_scale
@@ -58,9 +68,10 @@ def _scaled_gradient_cast_mu_kernel(
     inverse_scale,
     mu_loss_lambda,
     BLOCK: tl.constexpr,
+    WIDE: tl.constexpr,
 ):
     """Cast the accumulated dC while adding μ-loss in the same memory pass."""
-    offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    offsets = _gradient_cast_offsets(tl.program_id(0), BLOCK, WIDE)
     mask = offsets < n_elements
     values = tl.load(Input + offsets, mask=mask, other=0.0).to(tl.float32)
     dim = offsets % D
@@ -93,6 +104,7 @@ def _finalize_scaled_gradient(
         gradient.numel(),
         1.0 / scale,
         BLOCK=256,
+        WIDE=gradient.numel() >= 2**31,
         num_warps=4,
     )
     return gradient.view(torch.bfloat16) if output is None else output
@@ -127,6 +139,7 @@ def _finalize_scaled_gradient_with_mu(
         1.0 / scale,
         mu_loss_lambda,
         BLOCK=256,
+        WIDE=gradient.numel() >= 2**31,
         num_warps=4,
     )
     return gradient.view(torch.bfloat16) if output is None else output
@@ -869,6 +882,7 @@ def cce_backward_kernel(
         mu is not None
         and os.getenv("CCE_MU_FUSED_CAST", "1") != "0"
         and auto_mixed_grad_accum
+        and accum_c_fp32
         and dc_accum_dtype == "fp16"
     )
     # Outside that explicitly guarded path, keep the original FP32 guarantee
@@ -1186,8 +1200,12 @@ def cce_backward_kernel(
         fused_mu_cast = (
             mu is not None
             and os.getenv("CCE_MU_FUSED_CAST", "1") != "0"
-            and (dc.dtype == torch.float32 or mu_fp16_fastpath)
-            and c_info.dtype != torch.float32
+            # A scaled FP16 accumulator must be unscaled *before* adding μ,
+            # including when the original classifier is an FP32 parameter.
+            and (
+                (dc.dtype == torch.float32 and c_info.dtype != torch.float32)
+                or (mu_fp16_fastpath and dc.dtype == torch.float16)
+            )
         )
         if mu is not None and not fused_mu_cast:
             assert mu_vocab_size is not None

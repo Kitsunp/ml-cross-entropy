@@ -2,13 +2,29 @@
 
 import pytest
 import torch
+import triton
+import triton.language as tl
 
 from cut_cross_entropy.cce_backward import (
     _finalize_scaled_gradient,
     _finalize_scaled_gradient_with_mu,
+    _gradient_cast_offsets,
 )
 
 pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+
+
+@triton.jit
+def _probe_tile(Out, base, WIDE: tl.constexpr):
+    offsets = _gradient_cast_offsets(base + tl.program_id(0), 256, WIDE)
+    tl.store(Out + tl.arange(0, 256), offsets)
+
+
+@pytest.mark.parametrize("pid", [0, (1 << 23) - 1, 1 << 23, 1 << 24])
+def test_large_gradient_offsets_without_allocating_the_full_classifier(pid):
+    result = torch.empty(256, device="cuda", dtype=torch.int64)
+    _probe_tile[(1,)](result, pid, WIDE=pid >= 2**23)
+    assert torch.equal(result, torch.arange(256, device="cuda") + pid * 256)
 
 
 @pytest.mark.parametrize("scale", [1.0, 16.0, 1024.0])
