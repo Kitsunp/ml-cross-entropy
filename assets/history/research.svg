@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 716" width="1360" height="716" role="img" aria-labelledby="research-title research-desc">
+<title id="research-title">Engineering and loss research</title>
+<desc id="research-desc">39 local commits · grouped by cumulative change. Each row is a topic. Positions 146 to 184 follow reverse topological order. Circles mark local research commits. The accompanying tables describe every commit.</desc>
+<style>
+  .heading { font: 700 34px Georgia, serif; fill: #222a31; }
+  .topic { font: 700 24px Georgia, serif; fill: #273542; }
+  .body { font: 18px Arial, sans-serif; fill: #445463; }
+  .axis { font: 700 16px Arial, sans-serif; fill: #526373; }
+  .label { font: 700 16px Arial, sans-serif; fill: #1468af; letter-spacing: 1px; }
+</style>
+<rect width="1360" height="716" fill="#fff"/>
+<text x="32" y="34" class="label" text-anchor="start">COMMIT HISTORY    /    04</text>
+<text x="32" y="81" class="heading" text-anchor="start">Engineering and loss research</text>
+<text x="32" y="121" class="body" text-anchor="start">39 local commits · grouped by cumulative change</text>
+<text x="660" y="34" class="axis" text-anchor="start">COMMIT POSITION</text>
+<circle cx="1056" cy="28" r="5" fill="#1468af"/>
+<text x="1071" y="34" class="body" text-anchor="start">Research</text>
+<path d="M32 152 H1328" stroke="#91a4b6"/>
+<text x="660" y="125" class="axis" text-anchor="middle">146</text>
+<path d="M660 137 V692" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="728.42" y="125" class="axis" text-anchor="middle">150</text>
+<path d="M728.42 137 V692" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="899.47" y="125" class="axis" text-anchor="middle">160</text>
+<path d="M899.47 137 V692" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1070.53" y="125" class="axis" text-anchor="middle">170</text>
+<path d="M1070.53 137 V692" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1241.58" y="125" class="axis" text-anchor="middle">180</text>
+<path d="M1241.58 137 V692" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1310" y="125" class="axis" text-anchor="middle">184</text>
+<path d="M1310 137 V692" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<g id="research-cce">
+<text x="32" y="191" class="topic" text-anchor="start">Tiled loss and memory</text>
+<text x="32" y="219" class="body" text-anchor="start">Protect partial sums and reuse spent buffers</text>
+<path d="M32 242 H1328" stroke="#dbe3ea"/>
+<path d="M646 197 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="research-158c194f71ca95e095a68d386412a6875f7b4221"><title>146 · 158c194 · Synchronize tile stores before releasing the forward reduction lock.</title><circle cx="660" cy="197" r="5" fill="#1468af"/></g>
+<g id="research-73a6965e3ee83794d5fa7e704e52e23ada4913af"><title>150 · 73a6965 · Preserve independent partition gradients, unequal shards, mixed copy targets and pooled evaluation.</title><circle cx="728.42" cy="197" r="5" fill="#1468af"/></g>
+<g id="research-273d7dbac114dd21984427f79036a18402a4500f"><title>160 · 273d7db · Use flat valid offsets and discard group descriptors once the weights are available.</title><circle cx="899.47" cy="197" r="5" fill="#1468af"/></g>
+<g id="research-fbce1e84a39cafe39addc1aec07887d04e9db4b4"><title>167 · fbce1e8 · Reuse private FP16 storage after rounding a scaled gradient to BF16.</title><circle cx="1019.21" cy="197" r="5" fill="#1468af"/></g>
+<g id="research-4db63bb49168a693406b432ea82017ed303b3fa3"><title>168 · 4db63bb · Unscale CE before adding the classifier penalty. Widen cast offsets for large heads.</title><circle cx="1036.32" cy="197" r="5" fill="#1468af"/></g>
+<g id="research-fe95a8008b4b7971282b4ff014707295e9c0fd7c"><title>169 · fe95a80 · Accept transposed and expanded gradients for both the loss and log partition.</title><circle cx="1053.42" cy="197" r="5" fill="#1468af"/></g>
+</g>
+<g id="research-mile">
+<text x="32" y="281" class="topic" text-anchor="start">Weights and calibration</text>
+<text x="32" y="309" class="body" text-anchor="start">From entropy to the probability of the target</text>
+<path d="M32 332 H1328" stroke="#dbe3ea"/>
+<path d="M646 287 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="research-d25b0cf20188f4886961d4548cb2b8589fa0c9ae"><title>147 · d25b0cf · Stabilize entropy and patch reductions. Add a per-group effective sample size floor.</title><circle cx="677.11" cy="287" r="5" fill="#1468af"/></g>
+<g id="research-5402520f651f451ca04d37cffd5548e8aa708d95"><title>152 · 5402520 · Freeze the native byte confirmation and give each hypothesis an identifier.</title><circle cx="762.63" cy="287" r="5" fill="#1468af"/></g>
+<g id="research-c514ca767e81d21831a9f4e3a8ef7c1116d1932c"><title>153 · c514ca7 · Fuse F2 and R2 as optional rules. Correct gradients of strided labels under compilation.</title><circle cx="779.74" cy="287" r="5" fill="#1468af"/></g>
+<g id="research-9d297b821e0b58e2eb7e2ece955f247d7aae0b03"><title>157 · 9d297b8 · Implement causal mass transfers and a differentiated entropy score for the dense study.</title><circle cx="848.16" cy="287" r="5" fill="#1468af"/></g>
+<g id="research-ea66794aaef1290218aa25c8b3eca63577613b50"><title>166 · ea66794 · Preserve the scale derivative in four exploratory policies and reserve calibration data.</title><circle cx="1002.11" cy="287" r="5" fill="#1468af"/></g>
+<g id="research-0557322da8bf8f398bfa4a45066b0d909a04af78"><title>175 · 0557322 · Separate predicting the frequency group from identifying a target inside it.</title><circle cx="1156.05" cy="287" r="5" fill="#1468af"/></g>
+<g id="research-980e7cc4e39d4019fdab78624898dbe505b60f39"><title>179 · 980e7cc · Check reciprocal loss weights, target margins and the partition report.</title><circle cx="1224.47" cy="287" r="5" fill="#1468af"/></g>
+<g id="research-a57a48d46adb7a96adabc8ba06963f6bda438a18"><title>182 · a57a48d · Add controls that depend on training-only transition counts or position.</title><circle cx="1275.79" cy="287" r="5" fill="#1468af"/></g>
+</g>
+<g id="research-measure">
+<text x="32" y="371" class="topic" text-anchor="start">Training evidence</text>
+<text x="32" y="399" class="body" text-anchor="start">Pair the same windows and keep failed trials</text>
+<path d="M32 422 H1328" stroke="#dbe3ea"/>
+<path d="M646 377 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="research-190ce16266e99b21b2fab01a2e53e48066d0480f"><title>148 · 190ce16 · Check large counts and compare byte-level training with paired seeds.</title><circle cx="694.21" cy="377" r="5" fill="#1468af"/></g>
+<g id="research-b9cd36d761a2d670ceab8da534de65e118ccb3da"><title>155 · b9cd36d · Validate earlier runs and match performance by implementation, shape and seed.</title><circle cx="813.95" cy="377" r="5" fill="#1468af"/></g>
+<g id="research-d66c8ea661dd0f8107326f70ea9b2fd35a2c3b40"><title>156 · d66c8ea · Compare one-step AdamW directions and register additional controls.</title><circle cx="831.05" cy="377" r="5" fill="#1468af"/></g>
+<g id="research-6f3c6e54ad0da6d3943a481c54a5c5b111ae7e20"><title>158 · 6f3c6e5 · Pin a training-only BPE vocabulary and sample disjoint target windows.</title><circle cx="865.26" cy="377" r="5" fill="#1468af"/></g>
+<g id="research-20acdfb83454b9b0372789404cdaabd4d03bfb41"><title>173 · 20acdfb · Audit matched calibration segments, source hashes and held-out suffixes.</title><circle cx="1121.84" cy="377" r="5" fill="#1468af"/></g>
+<g id="research-ef505ea2a9f43a6088a93f595f5058d465f32302"><title>174 · ef505ea · Reconstruct the contribution of each token frequency band and audit subword experiments.</title><circle cx="1138.95" cy="377" r="5" fill="#1468af"/></g>
+<g id="research-5cc0568f0699e66c2117921076e1812f54840d44"><title>177 · 5cc0568 · Freeze the comparison between one pass and four passes with fewer distinct targets.</title><circle cx="1190.26" cy="377" r="5" fill="#1468af"/></g>
+<g id="research-408ddb3c304eab9b8a6d657a29797ab14555ea9c"><title>181 · 408ddb3 · Publish the initial 246 byte runs, separating development, confirmation and calibration.</title><circle cx="1258.68" cy="377" r="5" fill="#1468af"/></g>
+</g>
+<g id="research-lev">
+<text x="32" y="461" class="topic" text-anchor="start">Leviathan</text>
+<text x="32" y="489" class="body" text-anchor="start">Check the axes, saved tensors and product zeros</text>
+<path d="M32 512 H1328" stroke="#dbe3ea"/>
+<path d="M646 467 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="research-a861879390864160a2c79a9cbe357820ac277a93"><title>154 · a861879 · Keep token-first product modes when the token and head counts are equal.</title><circle cx="796.84" cy="467" r="5" fill="#1468af"/></g>
+<g id="research-33ec425c8c61e83260204795f63d9ba4811b8473"><title>161 · 33ec425 · Move the mode flag off the GPU and stop allocating unused output gradients.</title><circle cx="916.58" cy="467" r="5" fill="#1468af"/></g>
+<g id="research-16cd1175aec0ee913a9e5320e851d3f328d3fac1"><title>165 · 16cd117 · Compare zero-aware products with the signed-epsilon convention.</title><circle cx="985" cy="467" r="5" fill="#1468af"/></g>
+<g id="research-f1052dcde053cab45f19805e9ccfd9e342ef4094"><title>171 · f1052dc · Time complete Transformer steps and quantify numerical drift through AdamW.</title><circle cx="1087.63" cy="467" r="5" fill="#1468af"/></g>
+<g id="research-ff44c36d1e3c8f7b8734a22b67c251bb8667ce05"><title>172 · ff44c36 · Isolate a zero-aware Triton derivative on already materialized coordinate factors.</title><circle cx="1104.74" cy="467" r="5" fill="#1468af"/></g>
+<g id="research-8b99f5229fb37dc5726918960b699638adaeec04"><title>183 · 8b99f52 · Exercise compiled operators on changing masks and record graph launches.</title><circle cx="1292.89" cy="467" r="5" fill="#1468af"/></g>
+</g>
+<g id="research-jtok">
+<text x="32" y="551" class="topic" text-anchor="start">JTok and model integration</text>
+<text x="32" y="579" class="body" text-anchor="start">Follow gradients through masks and adapters</text>
+<path d="M32 602 H1328" stroke="#dbe3ea"/>
+<path d="M646 557 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="research-743fb33fe47e8c93f7309ec89148b8924e5a4b41"><title>162 · 743fb33 · Preserve implicit positions and read noncontiguous REPO-GRAPE cotangents.</title><circle cx="933.68" cy="557" r="5" fill="#1468af"/></g>
+<g id="research-55e5f1a813ff693ab9593d973658b3a83179c7ae"><title>163 · 55e5f1a · Activate the JTok spline in benchmarks while retaining a historical control.</title><circle cx="950.79" cy="557" r="5" fill="#1468af"/></g>
+<g id="research-89d6e4e05e80b55e1115c815c9038bffe10947fc"><title>164 · 89d6e4e · Preserve modern NeoLLM dispatch. Exercise five pinned adapters and extreme PolyNorm inputs.</title><circle cx="967.89" cy="557" r="5" fill="#1468af"/></g>
+<g id="research-20f754997ce53b0ea682020cb6a76455d122e41e"><title>170 · 20f7549 · Exclude masked routes from product and router derivatives. Keep the residual gradient intact.</title><circle cx="1070.53" cy="557" r="5" fill="#1468af"/></g>
+<g id="research-1c08aeb7e732d519e301c91958db3e4e26f39076"><title>176 · 1c08aeb · Read the actual incoming strides in narrow, wide and normalization kernels.</title><circle cx="1173.16" cy="557" r="5" fill="#1468af"/></g>
+<g id="research-7fa653b76a3ab1bd32fdaa2dc6491f184fdb5ad4"><title>178 · 7fa653b · Describe spline coefficients, the masked residual and the cost of projecting invalid rows.</title><circle cx="1207.37" cy="557" r="5" fill="#1468af"/></g>
+</g>
+<g id="research-docs">
+<text x="32" y="641" class="topic" text-anchor="start">Architecture and sources</text>
+<text x="32" y="669" class="body" text-anchor="start">Separate local changes from published recipes</text>
+<path d="M32 692 H1328" stroke="#dbe3ea"/>
+<path d="M646 647 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="research-f02c625e9f637068b8a660e25fcbdc6d4dc77b47"><title>149 · f02c625 · Trace one prediction through training and map 145 upstream commits.</title><circle cx="711.32" cy="647" r="5" fill="#1468af"/></g>
+<g id="research-d0d443efc3771463d55db2eb81e952b613ef99e0"><title>151 · d0d443e · Trace token 27 through Leviathan and compare the operators with their source papers.</title><circle cx="745.53" cy="647" r="5" fill="#1468af"/></g>
+<g id="research-8eb77ce500b94b915d6ea1c3e1212ff2cf1e4958"><title>159 · 8eb77ce · Explain active departures from the published objectives at training startup.</title><circle cx="882.37" cy="647" r="5" fill="#1468af"/></g>
+<g id="research-db71c54277ec1ba9ca815746a64f6990f396152f"><title>180 · db71c54 · Read the cells in two worked examples and compare them with computed gradients.</title><circle cx="1241.58" cy="647" r="5" fill="#1468af"/></g>
+<g id="research-bccba27b14ee80a87dbe53aea4e9fcd924b7515a"><title>184 · bccba27 · Report the calibration reversal and compare generator memory with full training steps.</title><circle cx="1310" cy="647" r="5" fill="#1468af"/></g>
+</g>
+</svg>

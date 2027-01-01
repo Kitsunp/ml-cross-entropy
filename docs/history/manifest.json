@@ -21,6 +21,11 @@
       "svg": "mile_kernel.svg",
       "guide": "mile.md"
     },
+    "residual": {
+      "label": "Residual scoring",
+      "svg": "mile_residual.svg",
+      "guide": "mile-research.md"
+    },
     "mu": {
       "label": "μ-loss",
       "svg": "mu_loss_kernel.svg",
@@ -49,6 +54,11 @@
     "leviathan-execution": {
       "label": "LEV checkpoints",
       "svg": "leviathan_execution.svg",
+      "guide": "leviathan-triton.md"
+    },
+    "leviathan-backward": {
+      "label": "Token and head axes",
+      "svg": "leviathan_backward.svg",
       "guide": "leviathan-triton.md"
     },
     "jtok": {
