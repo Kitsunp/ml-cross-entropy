@@ -50,6 +50,7 @@ class CCEParams:
     patch_training_enabled: bool
     mile_group_fraction: torch.Tensor | None = None
     return_topk: int = 0
+    mile_min_ess_fraction: float = 0.0
 
 
 @torch.compiler.assume_constant_result
@@ -71,6 +72,7 @@ def _validate_cce_inputs(
     patch_training_enabled: bool,
     mile_group_mask: torch.Tensor | None = None,
     mile_group_fraction: torch.Tensor | None = None,
+    mile_min_ess_fraction: float = 0.0,
 ) -> None:
     """Keep eager and compiler-boundary input validation identical."""
     if patch_training_enabled:
@@ -89,6 +91,14 @@ def _validate_cce_inputs(
     assert e.size(-1) == c.size(1)
     if mile_enabled and (not math.isfinite(mile_gamma) or mile_gamma < 0):
         raise ValueError(f"mile_gamma must be finite and non-negative, got {mile_gamma}.")
+    if mile_enabled and mile_gamma > torch.finfo(torch.float32).max:
+        if mile_group_fraction is not None:
+            raise ValueError("Fractional MiLe requires mile_gamma representable in float32.")
+        raise ValueError("mile_gamma must be representable in float32.")
+    if not 0.0 <= mile_min_ess_fraction <= 1.0:
+        raise ValueError("mile_min_ess_fraction must be in [0, 1].")
+    if mile_min_ess_fraction and (not mile_enabled or patch_training_enabled):
+        raise ValueError("mile_min_ess_fraction requires token-level CCE with mile_enabled=True.")
     if mile_group_mask is not None:
         if not mile_enabled:
             raise ValueError("mile_group_mask requires mile_enabled=True.")
@@ -115,8 +125,6 @@ def _validate_cce_inputs(
             raise ValueError("mile_group_fraction and embeddings must share a device.")
         if mile_group_fraction.requires_grad:
             raise ValueError("mile_group_fraction is detached population metadata.")
-        if mile_gamma > torch.finfo(torch.float32).max:
-            raise ValueError("Fractional MiLe requires mile_gamma representable in float32.")
     if mu_loss_enabled and (not math.isfinite(mu_loss_lambda) or mu_loss_lambda < 0):
         raise ValueError(f"mu_loss_lambda must be finite and non-negative, got {mu_loss_lambda}.")
     if mu_loss_enabled and reduction != "mean":
@@ -251,6 +259,7 @@ class LinearCrossEntropyFunction(torch.autograd.Function):
                     return_unweighted_nll_mean=params.return_loss_metrics,
                     mean_reduction=params.reduction == "mean",
                     group_mask=params.mile_group_mask,
+                    min_ess_fraction=params.mile_min_ess_fraction,
                     max_entropy=math.log(
                         c.size(0)
                         * (
@@ -472,6 +481,7 @@ def cce_linear_cross_entropy(
     patch_training_enabled: bool = False,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: int = 0,
+    mile_min_ess_fraction: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
     if return_topk and (
         not return_loss_metrics or reduction != "mean" or vocab_parallel_options is not None
@@ -490,6 +500,7 @@ def cce_linear_cross_entropy(
         patch_training_enabled,
         mile_group_mask,
         mile_group_fraction,
+        mile_min_ess_fraction,
     )
 
     if patch_training_enabled:
@@ -559,6 +570,7 @@ def cce_linear_cross_entropy(
         patch_training_enabled=patch_training_enabled,
         mile_group_fraction=mile_group_fraction,
         return_topk=return_topk,
+        mile_min_ess_fraction=mile_min_ess_fraction,
     )
 
     return linear_cross_entropy_apply(e, c, bias, cce_params)

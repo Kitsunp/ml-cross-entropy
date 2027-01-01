@@ -86,6 +86,7 @@ def linear_cross_entropy(
     patch_training_enabled: bool = False,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
+    mile_min_ess_fraction: float = 0.0,
 ) -> torch.Tensor: ...
 
 
@@ -116,6 +117,7 @@ def linear_cross_entropy(
     patch_training_enabled: bool = False,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
+    mile_min_ess_fraction: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor]: ...
 
 
@@ -146,6 +148,7 @@ def linear_cross_entropy(
     patch_training_enabled: bool = False,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
+    mile_min_ess_fraction: float = 0.0,
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]: ...
 
 
@@ -176,6 +179,7 @@ def linear_cross_entropy(
     patch_training_enabled: bool = False,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
+    mile_min_ess_fraction: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]: ...
 
 
@@ -206,6 +210,7 @@ def linear_cross_entropy(
     patch_training_enabled: bool = False,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
+    mile_min_ess_fraction: float = 0.0,
 ) -> (
     torch.Tensor
     | tuple[torch.Tensor, torch.Tensor]
@@ -244,6 +249,7 @@ def linear_cross_entropy(
     patch_training_enabled: bool = False,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: bool | int = False,
+    mile_min_ess_fraction: float = 0.0,
 ) -> (
     torch.Tensor
     | tuple[torch.Tensor, torch.Tensor]
@@ -344,6 +350,7 @@ def linear_cross_entropy(
                 patch_training_enabled,
                 mile_group_mask,
                 mile_group_fraction,
+                mile_min_ess_fraction,
             )
             resolved_filter_eps = _handle_eps(cce_opts["filter_eps"], compute_dtype)
             filter_e_grad = cce_opts["filter_e_grad"] and resolved_filter_eps is not None
@@ -373,6 +380,7 @@ def linear_cross_entropy(
                 cuda_autocast_enabled,
                 mile_group_fraction,
                 return_topk,
+                mile_min_ess_fraction,
             )
             lse = None
         else:
@@ -399,8 +407,11 @@ def linear_cross_entropy(
                 patch_training_enabled=patch_training_enabled,
                 mile_group_fraction=mile_group_fraction,
                 return_topk=return_topk,
+                mile_min_ess_fraction=mile_min_ess_fraction,
             )
     elif impl == "torch_compile":
+        if mile_min_ess_fraction:
+            raise ValueError("mile_min_ess_fraction is only supported by CCE implementations.")
         if return_topk:
             raise ValueError("return_topk requires a native CCE implementation.")
         if mile_group_fraction is not None:
@@ -452,6 +463,9 @@ def linear_cross_entropy(
 
 
 class LinearCrossEntropy(nn.Module):
+    # Modules serialized in full before this option existed also default to off.
+    mile_min_ess_fraction: float = 0.0
+
     def __init__(
         self,
         ignore_index: int = IGNORE_INDEX,
@@ -471,6 +485,7 @@ class LinearCrossEntropy(nn.Module):
         mu_loss_enabled: bool = False,
         mu_loss_lambda: float = 1e-4,
         patch_training_enabled: bool = False,
+        mile_min_ess_fraction: float = 0.0,
     ):
         super().__init__()
         self.ignore_index = ignore_index
@@ -490,6 +505,7 @@ class LinearCrossEntropy(nn.Module):
         self.return_loss_metrics = return_loss_metrics
         self.mile_enabled = mile_enabled
         self.mile_gamma = mile_gamma
+        self.mile_min_ess_fraction = mile_min_ess_fraction
         self.mu_loss_enabled = mu_loss_enabled
         self.mu_loss_lambda = mu_loss_lambda
         self.patch_training_enabled = patch_training_enabled
@@ -528,6 +544,7 @@ class LinearCrossEntropy(nn.Module):
             return_loss_metrics=self.return_loss_metrics,
             mile_enabled=self.mile_enabled,
             mile_gamma=self.mile_gamma,
+            mile_min_ess_fraction=self.mile_min_ess_fraction,
             mile_group_mask=mile_group_mask,
             mu_loss_enabled=self.mu_loss_enabled,
             mu_loss_lambda=self.mu_loss_lambda,

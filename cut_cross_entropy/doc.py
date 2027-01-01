@@ -61,7 +61,11 @@ LINEAR_CROSS_ENTROPY_DOC = """Computes cross-entropy loss using the logits gener
         is not defined by this API's token-accuracy interpretation.
     :param mile_enabled: Explicitly enable MiLe loss with detached, mean-normalized entropy weights.
         Supported by CCE implementations only.
-    :param mile_gamma: Non-negative MiLe entropy-weight exponent, used only when MiLe is enabled.
+    :param mile_gamma: Finite non-negative FP32 MiLe exponent, used only when MiLe is enabled.
+    :param mile_min_ess_fraction: Experimental minimum effective fraction of valid tokens
+        per MiLe population, in [0, 1]. Zero disables projection. One gives uniform
+        weights. Positive values require token-level native CCE with MiLe enabled.
+        This controls the concentration of detached weights, not gradient norms.
     :param mile_group_mask: Optional boolean input-position mask, shaped like ``targets``.
         When present, detached MiLe weights are mean-normalized independently inside and
         outside the mask. This preserves MEAP's configured corruption mass instead of

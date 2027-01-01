@@ -443,7 +443,11 @@ def _patch_loss_small_kernel(
         elif MILE_GAMMA == 1.0:
             base_weight = entropy_base
         else:
-            base_weight = tl.exp(MILE_GAMMA * tl.log(entropy_base))
+            # Ignored rows cannot set the scale. At least one active row then
+            # has weight one, so the denominator clamp is still exact.
+            log_base = tl.where(counts > 0, tl.log(entropy_base), 0.0)
+            peak = tl.max(log_base, axis=0)
+            base_weight = tl.exp(MILE_GAMMA * (log_base - peak))
     else:
         base_weight = tl.full((BLOCK_B,), 1.0, tl.float32)
     base_weight = tl.where(row_mask, base_weight, 0.0)
@@ -537,7 +541,9 @@ def patch_loss_forward(
         elif mile_gamma == 1.0:
             base_weight = entropy_base
         else:
-            base_weight = entropy_base.pow(mile_gamma)
+            log_base = entropy_base.log_().masked_fill_(counts == 0, 0.0)
+            peak = log_base.amax() if rows else 0.0
+            base_weight = log_base.sub_(peak).mul_(mile_gamma).exp_()
 
     denominator = (base_weight * counts).sum().clamp_min(1.0)
     objective = (nll * valid_f32 * base_weight[:, None]).sum() / denominator

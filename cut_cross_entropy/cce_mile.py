@@ -12,6 +12,22 @@ _MULTI_BLOCK_TOKENS = 256
 
 
 @triton.jit
+def _normalize_mile(weight, count, total, squares, MIN_ESS: tl.constexpr):
+    # A local maximum makes at least one raw weight 1 in every nonempty
+    # population. Empty populations are computed but never selected.
+    denominator = tl.maximum(total, 1.0e-20)
+    scale = count / denominator
+    normalized = weight * scale
+    if MIN_ESS > 0.0:
+        # Project towards uniform only when the concentration bound binds.
+        variance = tl.maximum(scale * (squares / denominator) - 1.0, 0.0)
+        budget: tl.constexpr = (1.0 - MIN_ESS) / MIN_ESS
+        alpha = tl.sqrt(budget / tl.maximum(variance, budget))
+        normalized = alpha * normalized + (1.0 - alpha)
+    return normalized
+
+
+@triton.jit
 def _mile_single_block_kernel(
     LSE,
     MeanLogit,
@@ -27,6 +43,7 @@ def _mile_single_block_kernel(
     B,
     GAMMA_MODE: tl.constexpr,
     HAS_GROUP_MASK: tl.constexpr,
+    MIN_ESS: tl.constexpr,
     RETURN_METRICS: tl.constexpr,
     BLOCK_B: tl.constexpr,
 ):
@@ -36,27 +53,39 @@ def _mile_single_block_kernel(
     mean_logit = tl.load(MeanLogit + offs_b, mask=mask, other=0.0).to(tl.float32)
     entropy = tl.minimum(tl.maximum(lse - mean_logit, 0.0), max_entropy)
     base = 1.0 + entropy
+    if HAS_GROUP_MASK:
+        group = tl.load(GroupMask + offs_b, mask=mask, other=0).to(tl.int1)
+        group_members = mask & group
+        other_members = mask & ~group
     if GAMMA_MODE == 0:
         weight = tl.full(base.shape, 1.0, tl.float32)
     elif GAMMA_MODE == 1:
         weight = base
     else:
         log_base = tl.log(base)
-        max_log_base = tl.max(tl.where(mask, log_base, -float("inf")), axis=0)
+        if HAS_GROUP_MASK:
+            group_max = tl.max(tl.where(group_members, log_base, 0.0), axis=0)
+            other_max = tl.max(tl.where(other_members, log_base, 0.0), axis=0)
+            max_log_base = tl.where(group, group_max, other_max)
+        else:
+            max_log_base = tl.max(tl.where(mask, log_base, -float("inf")), axis=0)
         weight = tl.exp(gamma * (log_base - max_log_base))
     if HAS_GROUP_MASK:
-        group = tl.load(GroupMask + offs_b, mask=mask, other=0).to(tl.int1)
-        group_members = mask & group
         group_count = tl.sum(group_members.to(tl.float32), axis=0)
-        other_count = B - group_count
-        total_sum = tl.sum(tl.where(mask, weight, 0.0), axis=0)
-        group_sum = tl.sum(tl.where(group_members, weight, 0.0), axis=0)
-        other_sum = total_sum - group_sum
-        group_scale = group_count / tl.maximum(group_sum, 1.0e-20)
-        other_scale = other_count / tl.maximum(other_sum, 1.0e-20)
-        weight *= tl.where(group, group_scale, other_scale)
+        # Subtracting two nearly equal FP32 sums can erase the entire other group.
+        a = tl.where(group_members, weight, 0.0)
+        b = tl.where(other_members, weight, 0.0)
+        a2 = tl.sum(a * a, 0) if MIN_ESS > 0.0 else 0.0
+        b2 = tl.sum(b * b, 0) if MIN_ESS > 0.0 else 0.0
+        weight = tl.where(
+            group,
+            _normalize_mile(weight, group_count, tl.sum(a, 0), a2, MIN_ESS),
+            _normalize_mile(weight, B - group_count, tl.sum(b, 0), b2, MIN_ESS),
+        )
     else:
-        weight *= B / tl.sum(tl.where(mask, weight, 0.0), axis=0)
+        a = tl.where(mask, weight, 0.0)
+        a2 = tl.sum(a * a, 0) if MIN_ESS > 0.0 else 0.0
+        weight = _normalize_mile(weight, B, tl.sum(a, 0), a2, MIN_ESS)
     nll = tl.load(NLL + offs_b, mask=mask, other=0.0).to(tl.float32)
     tl.store(MiLeWeight + offs_b, weight, mask=mask)
     tl.store(TokenLoss + offs_b, (nll * loss_scale) * weight, mask=mask)
@@ -72,9 +101,11 @@ def _mile_log_base_max_kernel(
     LSE,
     MeanLogit,
     MiLeWeight,
+    GroupMask,
     LogBaseMax,
     max_entropy,
     B,
+    HAS_GROUP_MASK: tl.constexpr,
     BLOCK_B: tl.constexpr,
 ):
     offs_b = tl.program_id(0) * BLOCK_B + tl.arange(0, BLOCK_B)
@@ -84,7 +115,12 @@ def _mile_log_base_max_kernel(
     entropy = tl.minimum(tl.maximum(lse - mean_logit, 0.0), max_entropy)
     log_base = tl.log(1.0 + entropy)
     tl.store(MiLeWeight + offs_b, log_base, mask=mask)
-    tl.atomic_max(LogBaseMax, tl.max(tl.where(mask, log_base, -float("inf")), axis=0))
+    if HAS_GROUP_MASK:
+        group = tl.load(GroupMask + offs_b, mask=mask, other=0).to(tl.int1)
+        tl.atomic_max(LogBaseMax, tl.max(tl.where(mask & ~group, log_base, 0.0), 0))
+        tl.atomic_max(LogBaseMax + 1, tl.max(tl.where(mask & group, log_base, 0.0), 0))
+    else:
+        tl.atomic_max(LogBaseMax, tl.max(tl.where(mask, log_base, -float("inf")), axis=0))
 
 
 @triton.jit
@@ -100,10 +136,13 @@ def _mile_weight_sum_kernel(
     B,
     GAMMA_MODE: tl.constexpr,
     HAS_GROUP_MASK: tl.constexpr,
+    USE_ESS: tl.constexpr,
     BLOCK_B: tl.constexpr,
 ):
     offs_b = tl.program_id(0) * BLOCK_B + tl.arange(0, BLOCK_B)
     mask = offs_b < B
+    if HAS_GROUP_MASK:
+        group = tl.load(GroupMask + offs_b, mask=mask, other=0).to(tl.int1)
     if GAMMA_MODE == 0:
         weight = tl.full((BLOCK_B,), 1.0, tl.float32)
     elif GAMMA_MODE == 1:
@@ -114,22 +153,27 @@ def _mile_weight_sum_kernel(
     else:
         log_base = tl.load(MiLeWeight + offs_b, mask=mask, other=0.0).to(tl.float32)
         max_log_base = tl.load(LogBaseMax)
+        if HAS_GROUP_MASK:
+            max_log_base = tl.where(group, tl.load(LogBaseMax + 1), max_log_base)
         weight = tl.exp(gamma * (log_base - max_log_base))
     tl.store(MiLeWeight + offs_b, weight, mask=mask)
     if HAS_GROUP_MASK:
-        group = tl.load(GroupMask + offs_b, mask=mask, other=0).to(tl.int1)
         group_members = mask & group
-        tl.atomic_add(
-            WeightSum,
-            tl.sum(tl.where(mask, weight, 0.0), axis=0),
-        )
-        tl.atomic_add(
-            WeightSum + 1,
-            tl.sum(tl.where(group_members, weight, 0.0), axis=0),
-        )
-        tl.atomic_add(WeightSum + 2, tl.sum(group_members.to(tl.float32), axis=0))
+        other_weight = tl.where(mask & ~group, weight, 0.0)
+        group_weight = tl.where(group_members, weight, 0.0)
+        tl.atomic_add(WeightSum, tl.sum(other_weight, 0))
+        tl.atomic_add(WeightSum + 1, tl.sum(group_weight, 0))
+        # Count in integer lanes in the same four-byte slot. In FP32 a
+        # singleton complement can vanish once the row count exceeds 2**24.
+        count_ptr = (WeightSum + 2).to(tl.pointer_type(tl.int32))
+        tl.atomic_add(count_ptr, tl.sum(group_members.to(tl.int32), axis=0))
+        if USE_ESS:
+            tl.atomic_add(WeightSum + 3, tl.sum(other_weight * other_weight, 0))
+            tl.atomic_add(WeightSum + 4, tl.sum(group_weight * group_weight, 0))
     else:
         tl.atomic_add(WeightSum, tl.sum(tl.where(mask, weight, 0.0), axis=0))
+        if USE_ESS:
+            tl.atomic_add(WeightSum + 1, tl.sum(tl.where(mask, weight * weight, 0.0), 0))
 
 
 @triton.jit
@@ -145,6 +189,7 @@ def _mile_normalize_loss_kernel(
     unweighted_nll_scale,
     RETURN_METRICS: tl.constexpr,
     HAS_GROUP_MASK: tl.constexpr,
+    MIN_ESS: tl.constexpr,
     BLOCK_B: tl.constexpr,
 ):
     offs_b = tl.program_id(0) * BLOCK_B + tl.arange(0, BLOCK_B)
@@ -152,13 +197,17 @@ def _mile_normalize_loss_kernel(
     weight = tl.load(MiLeWeight + offs_b, mask=mask, other=0.0).to(tl.float32)
     if HAS_GROUP_MASK:
         group = tl.load(GroupMask + offs_b, mask=mask, other=0).to(tl.int1)
-        group_scale = tl.load(WeightSum + 2) / tl.maximum(tl.load(WeightSum + 1), 1.0e-20)
-        other_scale = (B - tl.load(WeightSum + 2)) / tl.maximum(
-            tl.load(WeightSum) - tl.load(WeightSum + 1), 1.0e-20
+        group_count = tl.load((WeightSum + 2).to(tl.pointer_type(tl.int32)))
+        a2 = tl.load(WeightSum + 4) if MIN_ESS > 0.0 else 0.0
+        b2 = tl.load(WeightSum + 3) if MIN_ESS > 0.0 else 0.0
+        weight = tl.where(
+            group,
+            _normalize_mile(weight, group_count, tl.load(WeightSum + 1), a2, MIN_ESS),
+            _normalize_mile(weight, B - group_count, tl.load(WeightSum), b2, MIN_ESS),
         )
-        weight *= tl.where(group, group_scale, other_scale)
     else:
-        weight *= B / tl.load(WeightSum)
+        squares = tl.load(WeightSum + 1) if MIN_ESS > 0.0 else 0.0
+        weight = _normalize_mile(weight, B, tl.load(WeightSum), squares, MIN_ESS)
     nll = tl.load(NLL + offs_b, mask=mask, other=0.0).to(tl.float32)
     tl.store(MiLeWeight + offs_b, weight, mask=mask)
     tl.store(TokenLoss + offs_b, (nll * loss_scale) * weight, mask=mask)
@@ -180,8 +229,15 @@ def cce_mile_forward_kernel(
     return_unweighted_nll_mean: bool = False,
     mean_reduction: bool = False,
     group_mask: torch.Tensor | None = None,
+    min_ess_fraction: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-    """Return MiLe weights, weighted token losses, and an optional NLL reduction."""
+    """Compute detached weights and losses with an optional within-group ESS floor."""
+    if not 0.0 <= min_ess_fraction <= 1.0:
+        raise ValueError("min_ess_fraction must be in [0, 1].")
+    if not math.isfinite(gamma) or gamma < 0:
+        raise ValueError("gamma must be finite and non-negative.")
+    if gamma > torch.finfo(torch.float32).max:
+        raise ValueError("gamma must be representable in float32.")
     if lse.shape != mean_logit.shape or lse.shape != nll.shape:
         raise ValueError("MiLe LSE, mean-logit, and NLL tensors must have matching shapes.")
     if math.isnan(max_entropy) or max_entropy < 0:
@@ -195,6 +251,7 @@ def cce_mile_forward_kernel(
             raise TypeError("MiLe group_mask must be boolean.")
         if group_mask.device != nll.device:
             raise ValueError("MiLe group_mask and NLL must share a device.")
+        group_mask = group_mask.contiguous()
     if lse.numel() == 0:
         unweighted_nll = (
             torch.zeros((), device=nll.device, dtype=torch.float32)
@@ -210,9 +267,23 @@ def cce_mile_forward_kernel(
         torch.zeros((), device=nll.device, dtype=torch.float32) if return_unweighted_nll else None
     )
     unweighted_nll_arg = unweighted_nll if unweighted_nll is not None else nll
-    group_mask_arg = group_mask if group_mask is not None else nll
     loss_scale = 1.0 / nll.numel() if mean_reduction else 1.0
     unweighted_nll_scale = 1.0 / nll.numel() if return_unweighted_nll_mean else 1.0
+    if min_ess_fraction == 1.0:
+        # Uniform is the only feasible solution. Skip the power and second moment.
+        gamma = 0.0
+    if gamma == 0.0:
+        group_mask = None
+    group_mask_arg = group_mask if group_mask is not None else nll
+    if min_ess_fraction:
+        # For raw weights in [1, R], E[x²] <= (R+1)E[x] - R gives
+        # ESS/n >= 4R/(1+R)^2. Use 1/R to avoid overflowing large powers.
+        inv_range = math.exp(-gamma * math.log1p(max_entropy)) if gamma else 1.0
+        if (
+            min_ess_fraction * nll.numel() <= 1
+            or min_ess_fraction <= 4.0 * inv_range / (1.0 + inv_range) ** 2
+        ):
+            min_ess_fraction = 0.0
     # Gamma 1 with a finite entropy bound cannot overflow its sum. General
     # powers are normalized in log space; the common scale cancels exactly.
     gamma_mode = 0 if gamma == 0.0 else 1 if gamma == 1.0 and math.isfinite(max_entropy) else 2
@@ -235,6 +306,7 @@ def cce_mile_forward_kernel(
             nll.numel(),
             GAMMA_MODE=gamma_mode,
             HAS_GROUP_MASK=group_mask is not None,
+            MIN_ESS=min_ess_fraction,
             RETURN_METRICS=return_unweighted_nll,
             BLOCK_B=block_b,
             num_warps=4 if block_b <= 4096 else 8,
@@ -242,8 +314,14 @@ def cce_mile_forward_kernel(
         )
         return mile_weight, token_loss, unweighted_nll
 
+    slots = 3 if group_mask is not None else 1
+    if min_ess_fraction:
+        slots += 2 if group_mask is not None else 1
+    # Share one zero-initialized allocation with the log maxima (log(1+H) >= 0).
+    # This also removes one device clear for general powers.
+    peaks = (2 if group_mask is not None else 1) if gamma_mode == 2 else 0
     weight_sum = torch.zeros(
-        3 if group_mask is not None else 1,
+        slots + peaks,
         device=nll.device,
         dtype=torch.float32,
     )
@@ -251,14 +329,16 @@ def cce_mile_forward_kernel(
     grid = (triton.cdiv(nll.numel(), block_b),)
     log_base_max = nll
     if gamma_mode == 2:
-        log_base_max = torch.full((), -torch.inf, device=nll.device, dtype=torch.float32)
+        log_base_max = weight_sum[slots:]
         _mile_log_base_max_kernel[grid](
             lse,
             mean_logit,
             mile_weight,
+            group_mask_arg,
             log_base_max,
             max_entropy,
             nll.numel(),
+            HAS_GROUP_MASK=group_mask is not None,
             BLOCK_B=block_b,
             num_warps=4,
             num_stages=1,
@@ -275,6 +355,7 @@ def cce_mile_forward_kernel(
         nll.numel(),
         GAMMA_MODE=gamma_mode,
         HAS_GROUP_MASK=group_mask is not None,
+        USE_ESS=min_ess_fraction > 0.0,
         BLOCK_B=block_b,
         num_warps=4,
         num_stages=1,
@@ -291,6 +372,7 @@ def cce_mile_forward_kernel(
         unweighted_nll_scale,
         RETURN_METRICS=return_unweighted_nll,
         HAS_GROUP_MASK=group_mask is not None,
+        MIN_ESS=min_ess_fraction,
         BLOCK_B=block_b,
         num_warps=4,
         num_stages=1,
@@ -322,11 +404,10 @@ def normalize_mile_weight_groups(
         return mile_weight, nll
 
     weights_fp32 = mile_weight.float()
-    group_fp32 = group_mask.float()
-    group_count = group_fp32.sum()
-    other_count = group_fp32.numel() - group_count
-    group_sum = (weights_fp32 * group_fp32).sum()
-    other_sum = weights_fp32.sum() - group_sum
+    group_count = group_mask.sum()
+    other_count = group_mask.numel() - group_count
+    group_sum = torch.where(group_mask, weights_fp32, 0.0).sum()
+    other_sum = torch.where(group_mask, 0.0, weights_fp32).sum()
     group_scale = torch.where(
         group_count > 0,
         group_count / group_sum.clamp_min(torch.finfo(torch.float32).tiny),
@@ -339,5 +420,5 @@ def normalize_mile_weight_groups(
     )
     normalized = weights_fp32 * torch.where(group_mask, group_scale, other_scale)
     loss_scale = 1.0 / nll.numel() if mean_reduction else 1.0
-    token_loss = nll.float() * normalized * loss_scale
+    token_loss = (nll.float() * loss_scale) * normalized
     return normalized.to(mile_weight.dtype), token_loss.to(nll.dtype)

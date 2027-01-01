@@ -350,6 +350,7 @@ def _cce_forward_op(
     forward_used_autocast: bool,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: int = 0,
+    mile_min_ess_fraction: float = 0.0,
 ) -> tuple[
     torch.Tensor,
     torch.Tensor,
@@ -392,6 +393,7 @@ def _cce_forward_op(
         auto_mixed_grad_accum=auto_mixed_grad_accum,
         mile_gamma=mile_gamma if mile_enabled else None,
         mile_group_mask=prepared_mile_group_mask,
+        mile_min_ess_fraction=mile_min_ess_fraction,
         return_topk=return_topk,
         mile_group_fraction=(
             mile_group_fraction.to(torch.float32).contiguous().flatten()
@@ -496,6 +498,7 @@ def _cce_forward_fake(
     forward_used_autocast: bool,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: int = 0,
+    mile_min_ess_fraction: float = 0.0,
 ) -> tuple[
     torch.Tensor,
     torch.Tensor,
@@ -511,6 +514,7 @@ def _cce_forward_fake(
         ignore_index,
         mile_group_mask,
         mile_group_fraction,
+        mile_min_ess_fraction,
         softcap,
         accum_e_fp32,
         accum_c_fp32,
@@ -601,6 +605,7 @@ def _setup_context(ctx, inputs, output) -> None:
         forward_used_autocast,
         _mile_group_fraction,
         _return_topk,
+        _mile_min_ess_fraction,
     ) = inputs
     (
         _loss,
@@ -720,8 +725,9 @@ def _backward(ctx, *grads):
         None,
         None,
         None,
-        None,  # Detached fractional population metadata (last forward argument).
+        None,  # Detached fractional population metadata.
         None,  # Top-k is read-only forward telemetry.
+        None,  # ESS projection is already folded into saved detached weights.
     )
 
 
@@ -753,6 +759,7 @@ def compiler_cce_linear_cross_entropy(
     forward_used_autocast: bool,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: int = 0,
+    mile_min_ess_fraction: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor | None]:
     """Run the supported training subset as one compiler-visible custom op."""
     outputs = _cce_forward_op(
@@ -783,5 +790,6 @@ def compiler_cce_linear_cross_entropy(
         forward_used_autocast,
         mile_group_fraction,
         return_topk,
+        mile_min_ess_fraction,
     )
     return outputs[0], outputs[1] if return_loss_metrics else None
