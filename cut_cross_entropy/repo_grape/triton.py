@@ -5,6 +5,8 @@ import triton
 import triton.language as tl
 from triton.language.extra import libdevice
 
+from cut_cross_entropy.training_notices import _announce
+
 __all__ = ["repo_grape", "repo_grape_supported"]
 
 
@@ -1275,9 +1277,11 @@ def _repo_grape_bwd_row_kernel(
     gqo_stride_b: tl.constexpr,
     gqo_stride_h: tl.constexpr,
     gqo_stride_s: tl.constexpr,
+    gqo_stride_d: tl.constexpr,
     gko_stride_b: tl.constexpr,
     gko_stride_h: tl.constexpr,
     gko_stride_s: tl.constexpr,
+    gko_stride_d: tl.constexpr,
     gq_stride_b: tl.constexpr,
     gq_stride_h: tl.constexpr,
     gq_stride_s: tl.constexpr,
@@ -1322,6 +1326,13 @@ def _repo_grape_bwd_row_kernel(
     tail_offsets = tl.arange(0, BLOCK_TAIL)
     tail_dim = 2 * rot_half + tail_offsets
     tail_mask = tail_dim < head_dim
+    # A sum supplies an expanded gradient with zero feature stride.
+    gqo_lo = r_offsets * gqo_stride_d
+    gqo_hi = (rot_half + r_offsets) * gqo_stride_d
+    gqo_tail = tail_dim * gqo_stride_d
+    gko_lo = r_offsets * gko_stride_d
+    gko_hi = (rot_half + r_offsets) * gko_stride_d
+    gko_tail = tail_dim * gko_stride_d
     inv_freq = tl.load(inv_freq_ptr + r_offsets, mask=r_mask, other=0.0).to(tl.float32)
     scale = attention_scaling.to(tl.float32)
     gamma = momentum_gamma.to(tl.float32)
@@ -1359,9 +1370,9 @@ def _repo_grape_bwd_row_kernel(
     gk_base = b_index * gk_stride_b + hk_index * gk_stride_h + s_index * gk_stride_s
     k_first = tl.load(k_ptr + k_base + r_offsets, mask=r_mask, other=0.0).to(tl.float32)
     k_second = tl.load(k_ptr + k_base + rot_half + r_offsets, mask=r_mask, other=0.0).to(tl.float32)
-    gk_first = tl.load(grad_k_out_ptr + gko_base + r_offsets, mask=r_mask, other=0.0).to(tl.float32)
+    gk_first = tl.load(grad_k_out_ptr + gko_base + gko_lo, mask=r_mask, other=0.0).to(tl.float32)
     gk_second = tl.load(
-        grad_k_out_ptr + gko_base + rot_half + r_offsets,
+        grad_k_out_ptr + gko_base + gko_hi,
         mask=r_mask,
         other=0.0,
     ).to(tl.float32)
@@ -1370,12 +1381,12 @@ def _repo_grape_bwd_row_kernel(
             b_index * gko_stride_b + hk_index * gko_stride_h + next_s_index * gko_stride_s
         )
         gk_next_first = tl.load(
-            grad_k_out_ptr + next_gko_base + r_offsets,
+            grad_k_out_ptr + next_gko_base + gko_lo,
             mask=r_mask & next_valid,
             other=0.0,
         ).to(tl.float32)
         gk_next_second = tl.load(
-            grad_k_out_ptr + next_gko_base + rot_half + r_offsets,
+            grad_k_out_ptr + next_gko_base + gko_hi,
             mask=r_mask & next_valid,
             other=0.0,
         ).to(tl.float32)
@@ -1418,12 +1429,12 @@ def _repo_grape_bwd_row_kernel(
         grad_key_sine * inv_resultant - grad_inv_resultant * mean_sin * inv_resultant_cubed,
         0.0,
     )
-    grad_k_tail = tl.load(grad_k_out_ptr + gko_base + tail_dim, mask=tail_mask, other=0.0).to(
+    grad_k_tail = tl.load(grad_k_out_ptr + gko_base + gko_tail, mask=tail_mask, other=0.0).to(
         tl.float32
     )
     if APPLY_MOMENTUM:
         grad_k_tail_next = tl.load(
-            grad_k_out_ptr + next_gko_base + tail_dim,
+            grad_k_out_ptr + next_gko_base + gko_tail,
             mask=tail_mask & next_valid,
             other=0.0,
         ).to(tl.float32)
@@ -1455,11 +1466,11 @@ def _repo_grape_bwd_row_kernel(
         q_second = tl.load(q_ptr + q_base + rot_half + r_offsets, mask=r_mask, other=0.0).to(
             tl.float32
         )
-        gq_first = tl.load(grad_q_out_ptr + gqo_base + r_offsets, mask=r_mask, other=0.0).to(
+        gq_first = tl.load(grad_q_out_ptr + gqo_base + gqo_lo, mask=r_mask, other=0.0).to(
             tl.float32
         )
         gq_second = tl.load(
-            grad_q_out_ptr + gqo_base + rot_half + r_offsets,
+            grad_q_out_ptr + gqo_base + gqo_hi,
             mask=r_mask,
             other=0.0,
         ).to(tl.float32)
@@ -1468,12 +1479,12 @@ def _repo_grape_bwd_row_kernel(
                 b_index * gqo_stride_b + hq_index * gqo_stride_h + next_s_index * gqo_stride_s
             )
             gq_next_first = tl.load(
-                grad_q_out_ptr + next_gqo_base + r_offsets,
+                grad_q_out_ptr + next_gqo_base + gqo_lo,
                 mask=r_mask & next_valid,
                 other=0.0,
             ).to(tl.float32)
             gq_next_second = tl.load(
-                grad_q_out_ptr + next_gqo_base + rot_half + r_offsets,
+                grad_q_out_ptr + next_gqo_base + gqo_hi,
                 mask=r_mask & next_valid,
                 other=0.0,
             ).to(tl.float32)
@@ -1514,12 +1525,12 @@ def _repo_grape_bwd_row_kernel(
         grad_coordinate_offset = (b_index * h_q + hq_index) * s_eff + s_index
         tl.store(grad_coordinate_ptr + grad_coordinate_offset, grad_coordinate)
 
-        grad_q_tail = tl.load(grad_q_out_ptr + gqo_base + tail_dim, mask=tail_mask, other=0.0).to(
+        grad_q_tail = tl.load(grad_q_out_ptr + gqo_base + gqo_tail, mask=tail_mask, other=0.0).to(
             tl.float32
         )
         if APPLY_MOMENTUM:
             grad_q_tail_next = tl.load(
-                grad_q_out_ptr + next_gqo_base + tail_dim,
+                grad_q_out_ptr + next_gqo_base + gqo_tail,
                 mask=tail_mask & next_valid,
                 other=0.0,
             ).to(tl.float32)
@@ -1563,9 +1574,11 @@ def _repo_grape_bwd_tile_common_kernel(
     gqo_stride_b: tl.constexpr,
     gqo_stride_h: tl.constexpr,
     gqo_stride_s: tl.constexpr,
+    gqo_stride_d: tl.constexpr,
     gko_stride_b: tl.constexpr,
     gko_stride_h: tl.constexpr,
     gko_stride_s: tl.constexpr,
+    gko_stride_d: tl.constexpr,
     gq_stride_b: tl.constexpr,
     gq_stride_h: tl.constexpr,
     gq_stride_s: tl.constexpr,
@@ -1715,6 +1728,12 @@ def _repo_grape_bwd_tile_common_kernel(
     tail_offsets = tl.arange(0, BLOCK_TAIL)
     tail_dim = 2 * rot_half + tail_offsets
     tail_mask = tail_dim < head_dim
+    gqo_lo = r_offsets * gqo_stride_d
+    gqo_hi = (rot_half + r_offsets) * gqo_stride_d
+    gqo_tail = tail_dim * gqo_stride_d
+    gko_lo = r_offsets * gko_stride_d
+    gko_hi = (rot_half + r_offsets) * gko_stride_d
+    gko_tail = tail_dim * gko_stride_d
     kt_mask = s_valid[:, None] & tail_mask[None, :]
     partial_column = b_index * sequence_blocks + sequence_block
     k_first_raw = tl.load(k_ptr + k_base + r_offsets[None, :], mask=kr_mask, other=0.0).to(
@@ -1754,11 +1773,11 @@ def _repo_grape_bwd_tile_common_kernel(
     else:
         k_first = k_first_raw
         k_second = k_second_raw
-    gk_out_first = tl.load(
-        grad_k_out_ptr + gko_base + r_offsets[None, :], mask=kr_mask, other=0.0
-    ).to(tl.float32)
+    gk_out_first = tl.load(grad_k_out_ptr + gko_base + gko_lo[None, :], mask=kr_mask, other=0.0).to(
+        tl.float32
+    )
     gk_out_second = tl.load(
-        grad_k_out_ptr + gko_base + rot_half + r_offsets[None, :],
+        grad_k_out_ptr + gko_base + gko_hi[None, :],
         mask=kr_mask,
         other=0.0,
     ).to(tl.float32)
@@ -1768,12 +1787,12 @@ def _repo_grape_bwd_tile_common_kernel(
         )
         next_r_mask = next_valid[:, None] & r_mask[None, :]
         gk_next_first = tl.load(
-            grad_k_out_ptr + gko_next_base + r_offsets[None, :],
+            grad_k_out_ptr + gko_next_base + gko_lo[None, :],
             mask=next_r_mask,
             other=0.0,
         ).to(tl.float32)
         gk_next_second = tl.load(
-            grad_k_out_ptr + gko_next_base + rot_half + r_offsets[None, :],
+            grad_k_out_ptr + gko_next_base + gko_hi[None, :],
             mask=next_r_mask,
             other=0.0,
         ).to(tl.float32)
@@ -1826,12 +1845,12 @@ def _repo_grape_bwd_tile_common_kernel(
     )
 
     grad_k_normalized_tail = tl.load(
-        grad_k_out_ptr + gko_base + tail_dim[None, :], mask=kt_mask, other=0.0
+        grad_k_out_ptr + gko_base + gko_tail[None, :], mask=kt_mask, other=0.0
     ).to(tl.float32)
     if APPLY_MOMENTUM:
         next_t_mask = next_valid[:, None] & tail_mask[None, :]
         grad_k_tail_next = tl.load(
-            grad_k_out_ptr + gko_next_base + tail_dim[None, :],
+            grad_k_out_ptr + gko_next_base + gko_tail[None, :],
             mask=next_t_mask,
             other=0.0,
         ).to(tl.float32)
@@ -1997,12 +2016,12 @@ def _repo_grape_bwd_tile_common_kernel(
             q_first = q_first_raw
             q_second = q_second_raw
         gq_out_first = tl.load(
-            grad_q_out_ptr + gqo_base + r_offsets[None, :],
+            grad_q_out_ptr + gqo_base + gqo_lo[None, :],
             mask=qr_mask,
             other=0.0,
         ).to(tl.float32)
         gq_out_second = tl.load(
-            grad_q_out_ptr + gqo_base + rot_half + r_offsets[None, :],
+            grad_q_out_ptr + gqo_base + gqo_hi[None, :],
             mask=qr_mask,
             other=0.0,
         ).to(tl.float32)
@@ -2014,12 +2033,12 @@ def _repo_grape_bwd_tile_common_kernel(
             )
             next_qr_mask = next_valid[:, None] & r_mask[None, :]
             gq_next_first = tl.load(
-                grad_q_out_ptr + gqo_next_base + r_offsets[None, :],
+                grad_q_out_ptr + gqo_next_base + gqo_lo[None, :],
                 mask=next_qr_mask,
                 other=0.0,
             ).to(tl.float32)
             gq_next_second = tl.load(
-                grad_q_out_ptr + gqo_next_base + rot_half + r_offsets[None, :],
+                grad_q_out_ptr + gqo_next_base + gqo_hi[None, :],
                 mask=next_qr_mask,
                 other=0.0,
             ).to(tl.float32)
@@ -2097,14 +2116,14 @@ def _repo_grape_bwd_tile_common_kernel(
         )
 
         grad_q_normalized_tail = tl.load(
-            grad_q_out_ptr + gqo_base + tail_dim[None, :],
+            grad_q_out_ptr + gqo_base + gqo_tail[None, :],
             mask=qt_mask,
             other=0.0,
         ).to(tl.float32)
         if APPLY_MOMENTUM:
             next_qt_mask = next_valid[:, None] & tail_mask[None, :]
             grad_q_tail_next = tl.load(
-                grad_q_out_ptr + gqo_next_base + tail_dim[None, :],
+                grad_q_out_ptr + gqo_next_base + gqo_tail[None, :],
                 mask=next_qt_mask,
                 other=0.0,
             ).to(tl.float32)
@@ -2568,7 +2587,7 @@ def rms_norm_bwd(
     rows = batch * heads * sequence
     chunks = triton.cdiv(rows, block_rows)
     block_d = _power_of_two_at_least_one(head_dim)
-    grad_x = torch.empty_strided(x.shape, x.stride(), dtype=x.dtype, device=x.device)
+    grad_x = torch.empty_like(x)
     partial = torch.empty((head_dim, chunks), dtype=torch.float32, device=x.device)
     torch.library.wrap_triton(_rms_norm_bwd_rows_kernel)[(chunks,)](
         x,
@@ -2852,10 +2871,14 @@ def repo_grape_supported(
     batch, q_heads, sequence, head_dim = q.shape
     if k.shape[0] != batch or k.shape[2:] != (sequence, head_dim):
         return False
-    if sequence_pseudo_factor < 1 or sequence != z.shape[2] * sequence_pseudo_factor:
+    if (
+        z.shape[0] != batch
+        or sequence_pseudo_factor < 1
+        or sequence != z.shape[2] * sequence_pseudo_factor
+    ):
         return False
     repo_heads = z.shape[1]
-    if repo_heads < 1 or q_heads % repo_heads:
+    if q_heads < 1 or repo_heads < 1 or q_heads % repo_heads:
         return False
     head_pseudo_factor = q_heads // repo_heads
     if k.shape[1] % head_pseudo_factor:
@@ -2914,9 +2937,15 @@ def repo_grape(
     b, h_q, s_eff, head_dim = q.shape
     if k.shape[0] != b or k.shape[2:] != (s_eff, head_dim):
         raise ValueError("q and k batch/sequence/head dimensions must match")
-    if z.shape[0] != b or s_eff != z.shape[2] * sequence_pseudo_factor:
+    if (
+        z.shape[0] != b
+        or sequence_pseudo_factor < 1
+        or s_eff != z.shape[2] * sequence_pseudo_factor
+    ):
         raise ValueError("z length and sequence_pseudo_factor do not match q/k")
     h_repo = z.shape[1]
+    if h_q < 1 or h_repo < 1 or k.shape[1] < 1:
+        raise ValueError("q, k and z must each have at least one head")
     if h_q % h_repo:
         raise ValueError("q heads must be divisible by REPO heads")
     head_p = h_q // h_repo
@@ -2930,18 +2959,28 @@ def repo_grape(
     rot_half = inv_freq.numel()
     if 2 * rot_half > head_dim:
         raise ValueError("rotary dimension exceeds head dimension")
-    if alpha.shape != (h_repo,) or log_scale.shape[0] != h_repo:
+    if alpha.shape != (h_repo,) or log_scale.ndim != 2 or log_scale.shape[0] != h_repo:
         raise ValueError("alpha/log_scale head dimensions do not match z")
     if log_scale.shape[1] < rot_half:
         raise ValueError("log_scale does not cover the active rotary planes")
     if (q_norm_weight is None) != (k_norm_weight is None):
         raise ValueError("q_norm_weight and k_norm_weight must be supplied together")
+    # The forward kernels index features directly. Preserve common [B,S,H,D]
+    # transposes and pack only the tensors whose innermost lanes are strided.
+    if q.stride(-1) != 1:
+        q = q.contiguous()
+    if k.stride(-1) != 1:
+        k = k.contiguous()
+    inv_freq = inv_freq.contiguous()
+    alpha = alpha.contiguous()
+    if log_scale.stride(-1) != 1:
+        log_scale = log_scale.contiguous()
     has_rms_norm = q_norm_weight is not None
     if has_rms_norm:
         if q_norm_weight.shape != (head_dim,) or k_norm_weight.shape != (head_dim,):
             raise ValueError("RMSNorm weights must match head_dim")
-        q_norm_weight_arg = q_norm_weight
-        k_norm_weight_arg = k_norm_weight
+        q_norm_weight_arg = q_norm_weight.contiguous()
+        k_norm_weight_arg = k_norm_weight.contiguous()
     else:
         q_norm_weight_arg = inv_freq
         k_norm_weight_arg = inv_freq
@@ -2966,6 +3005,18 @@ def repo_grape(
     resolved_output_dtype = output_dtype or q.dtype
     if resolved_output_dtype not in (q.dtype, torch.bfloat16):
         raise ValueError("output_dtype must be the input dtype or torch.bfloat16")
+    if torch.is_grad_enabled() and (
+        q.requires_grad
+        or k.requires_grad
+        or z.requires_grad
+        or alpha.requires_grad
+        or log_scale.requires_grad
+        or (has_rms_norm and (q_norm_weight_arg.requires_grad or k_norm_weight_arg.requires_grad))
+    ):
+        if q_per_k > 1:
+            _announce("repo_grouped")
+        if momentum_gamma != 0.0:
+            _announce("repo_momentum")
     supports_stream = (
         has_rms_norm
         and momentum_gamma != 0.0
@@ -3048,8 +3099,9 @@ def repo_grape_bwd_stage1(
         has_position_ids = True
         pid_stride_b, pid_stride_s = position_ids.stride()
 
-    grad_q = torch.empty_strided(q.shape, q.stride(), dtype=q.dtype, device=q.device)
-    grad_k = torch.empty_strided(k.shape, k.stride(), dtype=k.dtype, device=k.device)
+    # Expanded inputs still need a distinct gradient for each logical row.
+    grad_q = torch.empty_like(q)
+    grad_k = torch.empty_like(k)
     grad_phase = torch.empty((b, h_q, s_eff, rot_half), dtype=torch.float32, device=q.device)
     grad_coordinate = torch.empty((b, h_q, s_eff), dtype=torch.float32, device=q.device)
     block_r = _power_of_two_at_least_one(rot_half)
@@ -3084,9 +3136,11 @@ def repo_grape_bwd_stage1(
         grad_q_out.stride(0),
         grad_q_out.stride(1),
         grad_q_out.stride(2),
+        grad_q_out.stride(3),
         grad_k_out.stride(0),
         grad_k_out.stride(1),
         grad_k_out.stride(2),
+        grad_k_out.stride(3),
         grad_q.stride(0),
         grad_q.stride(1),
         grad_q.stride(2),
@@ -3265,9 +3319,9 @@ def repo_grape_bwd_common(
     )
     sequence_blocks = triton.cdiv(s_eff, sequence_block)
     partial_columns = b * sequence_blocks
-    grad_q = torch.empty_strided(q.shape, q.stride(), dtype=q.dtype, device=q.device)
-    grad_k = torch.empty_strided(k.shape, k.stride(), dtype=k.dtype, device=k.device)
-    grad_z = torch.empty_strided(z.shape, z.stride(), dtype=z.dtype, device=z.device)
+    grad_q = torch.empty_like(q)
+    grad_k = torch.empty_like(k)
+    grad_z = torch.empty_like(z)
     log_rows = h_repo * rot_half
     partial_rows = h_repo + log_rows
     parameter_partial = torch.empty(
@@ -3336,9 +3390,11 @@ def repo_grape_bwd_common(
         grad_q_out.stride(0),
         grad_q_out.stride(1),
         grad_q_out.stride(2),
+        grad_q_out.stride(3),
         grad_k_out.stride(0),
         grad_k_out.stride(1),
         grad_k_out.stride(2),
+        grad_k_out.stride(3),
         grad_q.stride(0),
         grad_q.stride(1),
         grad_q.stride(2),
@@ -3477,7 +3533,7 @@ def repo_grape_bwd(
         has_position_ids = True
         pid_stride_b, pid_stride_s = position_ids.stride()
 
-    grad_z = torch.empty_strided(z.shape, z.stride(), dtype=z.dtype, device=z.device)
+    grad_z = torch.empty_like(z)
     alpha_contrib = torch.empty((h_repo, b * s_base), device=z.device, dtype=torch.float32)
     total_z = b * h_repo * s_base
     point_block = 256
@@ -3698,7 +3754,7 @@ def _repo_grape_setup_context(ctx, inputs, output) -> None:
         _head_p,
         sequence_pseudo_factor,
         _q_per_k,
-        _has_position_ids,
+        has_position_ids,
         has_rms_norm,
         _sequence_block,
         _output_bf16,
@@ -3707,7 +3763,8 @@ def _repo_grape_setup_context(ctx, inputs, output) -> None:
         q,
         k,
         z,
-        position_ids,
+        # The forward launch uses z as a placeholder for omitted positions.
+        position_ids if has_position_ids else None,
         inv_freq,
         alpha,
         log_scale,
