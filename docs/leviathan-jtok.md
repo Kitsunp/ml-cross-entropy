@@ -1,9 +1,7 @@
 # Leviathan-JTok / JTok-M integration
 
-This change keeps the existing Leviathan custom operation intact and adds an
-explicit JTok boundary for the continuous token modulation used by NeoLLM.
-It does not change the training compiler policy, tokenizer, configuration
-defaults, or the legacy Leviathan path.
+Follow token 27 from three codebooks to a decoder update. Plain JTok gates
+the update. JTok-M mixes selected experts and adds a scaled residual.
 
 [![Shared codebook seed, selected expert surfaces, update rules and gradients](../assets/leviathan_jtok_kernel.svg)](../assets/leviathan_jtok_kernel.svg)
 
@@ -51,72 +49,158 @@ and gradient error. [Route factorization study](JTOK_ROUTE_VJP_FACTORIZATION_HYP
 
 ## Dispatch contract
 
-`backend="torch"` is the reference implementation. `backend="triton"` is a
-strict opt-in and requires the compatible CCE JTok adapter plus a CUDA shape
-supported by the Triton surface. Unsupported geometries raise an error instead
-of silently falling back to a different implementation. `backend="auto"` is
-reserved for library callers that explicitly request capability dispatch.
+[`jtok_apply` and `jtokm_apply`](../cut_cross_entropy/leviathan/jtok.py)
+support a dense reference (`"torch"`) and strict CUDA kernels (`"triton"`).
+The default `"auto"` selects Triton when available on CUDA. For JTok-M,
+pass `router_state` and set `compute_aux=True` for the balance loss.
+The [NeoLLM adapter](../cut_cross_entropy/leviathan/neollm.py) reuses the model's weights.
 
-On Torch 2.14, the JTok operations use `torch.library.triton_op` and
-`torch.library.wrap_triton` when available. This exposes the Triton launch as
-an explicit operator boundary to `torch.compile`, while leaving the router and
-surrounding model operations available for Inductor. Older Torch versions keep
-the compatibility custom-op registration.
+### Coefficients and scale
+
+[Yang et al., Eqs. 7–13](https://arxiv.org/html/2602.00800v1#S3.SS2)
+use token-indexed modulation tables. Here each expert vector is generated
+from continuous coordinates `x`. For `L` layers, pass `residual_scale=1 / sqrt(2 * L)` to
+`jtokm_apply`. Its default is 1. Average the per-layer balance penalties
+as in [Appendix B, Eq. 27](https://arxiv.org/pdf/2602.00800v1#page=19).
+
+| Parameter | Coefficient in the normalized spline basis |
+| --- | --- |
+| [Leviathan `head_spline_delta`](../cut_cross_entropy/leviathan/core.py) | `1 + Δ`, as in [Batley & Saha, Eq. 1](https://arxiv.org/html/2601.22040v3#S3.SS1). The local knot scale is fixed. |
+| [JTok `spline_coeff`](../cut_cross_entropy/leviathan/jtok.py) | Direct `C`. Initialize near one. Adding one again changes the model. |
+
+Multiplying 128 small factors can produce a zero mode while the linear
+residual still gives a finite output. Check both coefficient and `W_out`
+gradients. See the [Leviathan product convention](research/leviathan-kernel.md).
 
 ## Leviathan connection and gradients
 
-The legacy `leviathan_embedding_compiler_safe` entry point remains available
-for callers that only need the embedding. When JTok/JTok-M is active,
-`leviathan_embedding_with_seed_compiler_safe` uses a multi-output Leviathan
-operation instead:
+The [shared-seed entry point](../cut_cross_entropy/leviathan/compiler.py)
+returns the embedding and `z` from a single supported CUDA gather.
+Both gradient paths meet before the codebook scatter. The CPU fallback
+repeats the differentiable seed lookup. MEAP replaces the embedding while
+preserving the raw seed for other consumers.
 
-```text
-ids -> codebook gather -> z -> Leviathan embedding
-                         \\-> JTok/JTok-M
+**Mask before a trainable projection.** An infinite excluded seed can put
+`0 × inf` into a shared weight gradient even when JTok returns a finite
+output. Choose `valid` for this consumer and clean the projection input.
+[PyTorch autograd guidance](https://docs.pytorch.org/docs/2.14/notes/autograd.html#division-by-zero-in-autograd)
+
+```python
+source = torch.where(valid[..., None], seed, 0.0)
+x = coordinate(source)
+update = jtok_apply(delta, x, coeff, W_out, W_res, scaler, grid, valid_mask=valid)
 ```
 
-For supported CUDA geometries, the gather is fused into Leviathan's stage-A
-kernel (`FUSE_GATHER=True`). The kernel writes `z` once and returns that exact
-tensor to JTok/JTok-M; the old CUDA path that called
-`_leviathan_seed_from_codebooks` a second time is not used. In backward, the
-Leviathan gradient and the JTok/JTok-M seed gradient are added before the one
-codebook scatter. The CPU/reference path retains the differentiable bridge for
-model-independent tests and non-CUDA callers.
+For an excluded row, JTok and JTok-M return `delta` and pass its incoming
+gradient through unchanged, including a nonfinite one. The row contributes
+zero to seed, routing and shared JTok parameter gradients. Statistics
+exclude its logits and expert IDs. An all-padding batch has zero balance loss.
 
-`LEV_FUSE_GATHER=0` disables the automatic fused-gather policy for the ordinary
-Leviathan path. The JTok/JTok-M multi-output operation requests the safe fused
-path explicitly because it must expose the shared seed. Base Leviathan training
-still saves `z` when its backward needs it; base inference keeps `SAVE_Z=False`
-when no consumer requests the seed.
+[Mask tests](../tests/test_jtok_mask_isolation.py) cover overflow and invalid
+IDs. [Cotangent tests](../tests/test_jtok_strided_vjp.py) check both strides
+on transposes, slices and the [expanded scalar](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.expand.html)
+that `.sum()` can supply.
 
-The integration tests compare the returned embedding and seed with
-`leviathan_forward_ref`, verify that the CUDA path does not call the duplicate
-seed bridge, and check finite codebook gradients through both output routes.
+### Compilation and CUDA Graphs
 
-## NeoLLM activation
-
-The companion NeoLLM training script keeps the default off for checkpoint
-compatibility and selects the mode without editing `config.json`:
-
-```bash
-# JTok, one continuous surface per decoder layer
-NEOLLM_JTOK_MODE=jtok \
-NEOLLM_JTOK_KERNEL_BACKEND=triton \
-python train.py
-
-# JTok-M, routed continuous surfaces with Top-K experts
-NEOLLM_JTOK_MODE=jtokm \
-NEOLLM_JTOK_KERNEL_BACKEND=triton \
-python train.py
-```
-
-Use `NEOLLM_JTOK_KERNEL_BACKEND=torch` for the reference comparison. The
-model configuration still requires `use_token_generator=True`; JTok-M also
-requires `use_jtok=True`. The existing `jtok_num_modes`, `jtok_num_experts`,
-`jtok_top_k`, and `jtok_aux_loss_weight` fields control the geometry and
-load-balancing objective.
+The [Leviathan custom operators](../cut_cross_entropy/leviathan/compiler.py)
+carry `cudagraph_unsafe`. The mode flag stays on CPU. JTok exposes launches
+through [`triton_op` and `wrap_triton`](https://docs.pytorch.org/docs/2.14/library.html#torch.library.triton_op)
+where available. The compatibility path uses opaque operators.
+A CPU `aot_eager` integration check reused one Dynamo graph for 4, 8, 0 and
+4 valid rows at fixed shape. Check [CUDA Graph replay](https://docs.pytorch.org/docs/2.14/user_guide/torch_compiler/torch.compiler_cudagraph_trees.html)
+separately in a GPU trace. For compact splines, validate the frozen grid
+after its final dtype and device move. [Host checks do not run on replay](https://docs.pytorch.org/docs/2.14/notes/cuda.html#constraints).
 
 ## Verification
+
+The [benchmark fixtures](../benchmark/jtok_fixture.py) draw standard normal
+noise `ξ`. The default `signal` supplies `1 + 0.1 ξ`. Historical `legacy`
+supplies `0.15 ξ`. In the 128-coordinate probes below, every legacy
+coefficient and `W_out` gradient was zero. Those timings are diagnostic
+only. The 12-layer mixture also changes balance reduction from a sum
+(`legacy`) to a mean (`signal`). This comparison cannot isolate initialization
+alone.
+
+**GPU controls with `signal`.** RTX 5070 Ti, PyTorch 2.14.0, CUDA 13.2,
+Triton 3.8.0, eager BF16, seed 1729. Each run used 2 × 128 valid tokens,
+width 512, 128 coordinates, 16 knots and four modes. JTok-M selected two
+of five experts. Counts cover nonzero entries across layers at the final step.
+Peak is incremental allocated GPU memory after warm-up.
+
+| Probe | Nonzero Triton coefficient gradients | Torch median / peak | Triton median / peak |
+| --- | ---: | ---: | ---: |
+| Four blocks, JTok | 32,672 / 32,768 | 6.00 ms / 25.59 MiB | 2.62 ms / 1.94 MiB |
+| Four blocks, JTok-M | 158,768 / 163,840 | 10.10 ms / 45.65 MiB | 6.96 ms / 3.19 MiB |
+| Leviathan + 12 layers, JTok | 70,464 / 98,304 | — | 8.62 ms / 10.57 MiB |
+| Leviathan + 12 layers, JTok-M | 313,932 / 491,520 | — | 25.21 ms / 17.56 MiB |
+
+The [four-block probe](../benchmark/leviathan_jtok.py) measured ten
+forward/backward steps after three warm-ups. The
+[integration probe](../benchmark/leviathan_jtok_integration.py) measured
+two steps after one warm-up and included AdamW at zero learning rate.
+Both use synthetic objectives. These short measurements check execution
+and gradient activity. They cannot establish convergence or sustained throughput.
+
+<details>
+<summary>Masked gradient and memory control</summary>
+
+In a CPU control, projecting four excluded, infinite seeds contaminated
+all 64 entries of a 16 × 4 weight gradient. Masking the projection input
+restored finite gradients under eager execution and `aot_eager`.
+
+A separate Triton run used 1,024 BF16 rows, eight coordinates, eight modes,
+nine knots, seed 131 and every fifth row excluded. At width 512, JTok in
+`55e5f1a` failed the identity check in 93,604 of 104,960 excluded gradient
+entries, with maximum absolute error 0.009765625. After `20f7549` the four
+checks across both variants and widths 128 and 512 had zero violations.
+The failed timing is excluded from performance comparisons.
+
+Ordinary masked router backward saves one new FP32 inverse per row and
+reuses the state and mask. Higher derivatives may rebuild clean inputs.
+With four experts and two selected routes at width 512, JTok-M retained
+3.17 → 1.17 MiB of additional unique autograd storage. The incremental
+forward/backward peak was 13.09 → 9.10 MiB. Median time rose from 1.59
+to 1.74 ms across 40 steps after eight warm-ups. These figures cover the
+masked operator and its balance term.
+
+</details>
+
+<details>
+<summary>Reproduce the synthetic probes and run the regression suite</summary>
+
+```bash
+export PYTHONPATH=. OMP_NUM_THREADS=2 CCE_AUTOTUNE=0 CCE_FORWARD_REDUCTION=auto
+for variant in jtok jtokm; do
+  for fixture in legacy signal; do
+    expected=pass
+    if [ "$fixture" = legacy ]; then expected=dead_surface; fi
+    python3 -B benchmark/leviathan_jtok.py --variant "$variant" --backend both \
+      --mode training --fixture "$fixture" --d-seed 128 --knots 16 --modes 4 \
+      --dtype bf16 --json-out "$variant-$fixture.json"
+    python3 -B benchmark/leviathan_jtok_integration.py --variant "$variant" \
+      --backend triton --no-compiled --fixture "$fixture" --expected-status "$expected" \
+      --json-out "$variant-integration-$fixture.json"
+  done
+done
+python3 -B -m pytest -q tests/test_leviathan_jtok.py tests/test_jtok_route_vjp.py \
+  tests/test_jtok_mask_isolation.py tests/test_jtok_strided_vjp.py \
+  tests/test_leviathan_mask_numerics.py tests/test_jtok_integration_signal.py
+```
+
+</details>
+
+## Earlier experiments
+
+<details>
+<summary>Historical RTX 5090 trials, accepted and rejected variants, and normalization analysis</summary>
+
+The following records predate the current fixture checks. References to
+a current configuration or blocker describe the revision under test.
+The full-model trials depend on a separate model and dataset. Keep them
+separate from the synthetic probes above.
+
+### Original integration check
 
 On the CUDA environment used for validation (Torch 2.14.0+cu132, CUDA 13.2,
 RTX 5090 / SM120), the focused suite passed:
@@ -1195,3 +1279,5 @@ not published. There is no same-configuration pre-fix control, so these values
 do not establish a speedup or memory improvement. The prior throughput targets
 are not met by these measurements. The short gate does not establish late-run
 stability or downstream quality.
+
+</details>
