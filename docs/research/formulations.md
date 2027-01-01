@@ -42,11 +42,20 @@ Let $H=-\sum_v p_v \log p_v$, $h=H/\log V$, $\ell=-\log p_y$, $q=p_y$, $r=1-q$ a
 | OH05 | $w=1+0.5\,P(h)$ | Same projection applied to MiLe's uncertainty signal. |
 | OB05 | $w=1+0.5\,P((1-h)r)$ | Same projection applied to the confidence-gated residual. |
 | CAL | Fit $\beta$ on a separate calibration segment. Evaluate $\mathrm{CE}(\beta z,y)$ on the remaining segment. | Apply equally to every arm, including CE. An evaluation control only. |
+| CT05 | $\ell+0.5\,1_T(y)[-\log p(y\mid T)]$ | Increase within-tail discrimination only. A conditional log score. |
+| PT05 | $-a_y\log(a_y p_y/\sum_v a_v p_v)$, $a_v=1+0.5\,1_T(v)$ | Emphasize tail identity and the event of entering the tail with a proper score. |
+| ET05 | CE + PT05 − CT05 | Event-only contrast. Retain the original within-group gradient. |
+| CW05 | $a_y\ell$ | Remove the inner logit adjustment from PT05. No division by sampled weights. |
+| RA05 | $[1+0.5(I-\rho)]\ell$, $I$ indicates a frequent-to-tail transition in the two preceding inputs | Causal question about continuations. Use weight one on the first row. |
+| SA05 | RA05 using flags from the preceding batch row, cyclically | Position- and mass-matched shuffled control. |
+| MG1, MGN05 | $\ell+\log(1+bq)-\log(1+b)$, $b=1,-0.5$ | An unnormalized reciprocal weight with a constant target margin, two opposite signs. |
+| INV2 | $\widehat\eta_v\propto p_v/[1+2(1-p_v)]$ | Fixed idealized F2 link applied at evaluation only. No fitted coefficient. |
 | CPµ | $g'=g+x^\top\operatorname{mean}(C)$ | Couple the external copy gate to common classifier shifts. Proposal, with a differentiable mean. |
 
 Target-conditioned scores can distort calibration. The context-only variants also share parameters across contexts. A fixed point at the true conditional distribution in a separate context does not establish equal behavior during training.
 
 The definition of $P$ and the reuse protocol are in [the scale experiment](scale-control.md). For changes to the embedding and its product see [the operator register](operator-register.md).
+The [frequency partition experiment](partition.md) separates the mass given to a group from the prediction inside it. Its labels refer to byte frequencies.
 
 ## Prior evidence
 
