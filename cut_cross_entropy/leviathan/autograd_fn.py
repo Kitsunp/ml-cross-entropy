@@ -331,6 +331,14 @@ def leviathan_apply(
     parameter tensors connected to autograd.  The normal path retains the
     chunked custom backward used by the kernel integration.
     """
+    if __package__ == "cut_cross_entropy.leviathan" and torch.is_grad_enabled() and any(
+        params[k].requires_grad for k in _PARAM_KEYS
+    ):
+        from ..training_notices import _announce
+
+        _announce("leviathan")
+        if variant == "fast":
+            _announce("leviathan_fast")
     if "knot_grid" in params:
         return LeviathanFunctionWithGrid.apply(
             ids,

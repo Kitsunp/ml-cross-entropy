@@ -22,6 +22,7 @@ import triton.language as tl
 
 from cut_cross_entropy.cce_backward import cce_backward_kernel
 from cut_cross_entropy.cce_lse_forward import cce_lse_forward_kernel
+from cut_cross_entropy.training_notices import _announce
 from cut_cross_entropy.utils import TensorInfo
 
 
@@ -1017,6 +1018,25 @@ def copy_paste_loss(
     )
     if any(value is not None and value.device != hidden.device for value in tensors):
         raise ValueError("Copy-Paste inputs must share a CUDA device.")
+    if (use_mile or use_mu or patch_size > 1) and torch.is_grad_enabled() and (
+        hidden.requires_grad
+        or classifier.requires_grad
+        or gate.requires_grad
+        or query.requires_grad
+        or keys.requires_grad
+        or sink.requires_grad
+        or (bias is not None and bias.requires_grad)
+    ):
+        if use_mile and mile_gamma != 0:
+            _announce("copy_mile")
+            if mile_gamma > 5:
+                _announce("mile_high_gamma")
+            if group_fraction is not None:
+                _announce("mile_fractional")
+        if use_mu and mu_lambda != 0:
+            _announce("copy_mu")
+        if patch_size > 1:
+            _announce("copy_patch")
     if batch == 0 or rows == 0:
         zero = hidden.sum() * 0.0
         mu = float(mu_lambda) * classifier.float().mean(0).square().sum() if use_mu else zero

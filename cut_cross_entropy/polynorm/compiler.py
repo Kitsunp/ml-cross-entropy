@@ -9,6 +9,7 @@ from cut_cross_entropy.torch_2_14 import (
     cuda_kernel_region,
     mark_warmup_incomplete_once,
 )
+from cut_cross_entropy.training_notices import _announce
 
 from . import _cute
 from .reference import polynorm_reference
@@ -306,6 +307,15 @@ def polynorm(
     dropout_p = float(dropout_p)
     if not 0.0 <= dropout_p < 1.0:
         raise ValueError("dropout_p must be in [0, 1)")
+    if torch.is_grad_enabled() and (
+        x.requires_grad
+        or weight.requires_grad
+        or bias.requires_grad
+        or (exclusive_logits is not None and exclusive_logits.requires_grad)
+    ):
+        _announce("polynorm")
+        if exclusive_logits is not None:
+            _announce("polynorm_exclusive")
     if not polynorm_uses_cute(
         x,
         weight,

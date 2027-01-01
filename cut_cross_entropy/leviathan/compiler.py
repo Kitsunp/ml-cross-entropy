@@ -23,6 +23,7 @@ from cut_cross_entropy.torch_2_14 import (
     annotate_tensors,
     cuda_kernel_region,
 )
+from cut_cross_entropy.training_notices import _announce
 
 from .backward_impl import (
     base_k_decompose,
@@ -1294,6 +1295,10 @@ def leviathan_embedding_compiler_safe(
         # The generic autograd wrapper does not know about MEAP. Calculate
         # only the selected branch safely before applying its mask.
         if has_meap:
+            if torch.is_grad_enabled() and any(
+                t.requires_grad for name, t in params.items() if name != "knot_grid"
+            ):
+                _announce("leviathan")
             embeds, _ = leviathan_forward_ref(
                 ids, fallback_params, cfg, mask_token_id=mask_token_id,
             )
@@ -1311,6 +1316,8 @@ def leviathan_embedding_compiler_safe(
     leviathan_needs_backward = grad_enabled and any(
         tensor.requires_grad for name, tensor in params.items() if name != "knot_grid"
     )
+    if leviathan_needs_backward:
+        _announce("leviathan")
     mask_needs_backward = grad_enabled and has_meap and mask_embedding.requires_grad
     needs_backward = leviathan_needs_backward
     op = (_leviathan_observed_forward_op if return_dynamics_checkpoints
@@ -1445,6 +1452,8 @@ def leviathan_embedding_with_seed_compiler_safe(
     needs_backward = grad_enabled and any(
         tensor.requires_grad for name, tensor in params.items() if name != "knot_grid"
     )
+    if needs_backward:
+        _announce("leviathan")
     mask_needs_backward = grad_enabled and has_meap and mask_embedding.requires_grad
     external_mask_grad = mask_needs_backward and not needs_backward
     fuse_mask_in_kernel = has_meap and not external_mask_grad

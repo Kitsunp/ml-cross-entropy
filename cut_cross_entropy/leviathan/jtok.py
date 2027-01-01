@@ -47,6 +47,8 @@ from typing import Any, Literal, NamedTuple, Optional
 import torch
 import torch.nn.functional as F
 
+from cut_cross_entropy.training_notices import _announce
+
 try:
     from torch.library import triton_op as _torch_triton_op
     from torch.library import wrap_triton as _torch_wrap_triton
@@ -57,6 +59,8 @@ except (ImportError, AttributeError):  # pragma: no cover - older Torch
     _torch_wrap_triton = None
     _TRITON_OP_AVAILABLE = False
 
+from torch._subclasses.fake_tensor import is_fake
+
 from cut_cross_entropy.torch_2_14 import (
     TORCH_2_14_CUDA_KERNEL_CONTEXT,
     TORCH_2_14_MEMORY_ANNOTATIONS,
@@ -64,21 +68,21 @@ from cut_cross_entropy.torch_2_14 import (
     cuda_kernel_region,
     mark_warmup_incomplete_once,
 )
+
+from .jtok_compact import validated_compact_grid
 from .jtok_projection import projection_grad_plan
 from .spline_support import is_uniform_unit_grid
-from .jtok_compact import validated_compact_grid
-from torch._subclasses.fake_tensor import is_fake
 
 try:  # Triton is an optional dependency on CPU/macOS installations.
     import triton
     import triton.language as tl
 
     _TRITON_AVAILABLE = True
+    from .jtok_compact import _jtok_compact_spline_vjp_kernel
     from .jtok_projection import (
         _jtok_projection_split_kernel,
         _jtok_projection_split_reduce_kernel,
     )
-    from .jtok_compact import _jtok_compact_spline_vjp_kernel
 except (ImportError, ModuleNotFoundError):  # pragma: no cover - CPU optional path
     triton = None  # type: ignore[assignment]
     tl = None  # type: ignore[assignment]
@@ -3113,17 +3117,14 @@ def _run_jtok_triton(
         if TORCH_2_14_MEMORY_ANNOTATIONS:
             annotate_tensors(
                 "jtok.mixture" if mixture else "jtok.forward",
+                modes=modes_buffer,
                 output=output,
             )
         return output, modes_buffer
 
-    # Keep the wide-path surface in FP32. Retaining the
-    # pre-cast surface here lets the tiled backward use the same value for the
-    # normalization derivative without rebuilding a Torch reference graph.
-    # A compact [tokens, top_k, modes] mode buffer is much smaller than the
-    # former dense expert surface and avoids recalculating the B-spline
-    # product for every hidden tile.  It is intentionally scoped to this
-    # invocation rather than retained by the autograd context.
+    # The FP32 surface is temporary. Autograd retains the compact
+    # [tokens, top_k, modes] product so backward can rebuild the surface
+    # without recalculating the splines for every hidden tile.
     if _can_use_route_vectorized_mode_evaluation(d_seed, knots, modes, top_k):
         mode_grid = (n_tokens,)
         _jtok_wrap_kernel(_jtok_modes_kernel_route_vectorized)[mode_grid](
@@ -3247,7 +3248,7 @@ def _run_jtok_triton(
         annotate_tensors(
             "jtok.mixture" if mixture else "jtok.forward",
             surface=surface,
-            norm=norm,
+            modes=modes_buffer,
             output=output,
         )
     mark_warmup_incomplete_once(
@@ -4339,6 +4340,15 @@ def jtok_apply(
     if spline_coeff.ndim != 4 or spline_coeff.shape[0] != 1:
         raise ValueError("plain JTok requires exactly one expert")
     dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, spline_coeff)
+    if torch.is_grad_enabled() and (
+        delta_m.requires_grad
+        or z_tilde.requires_grad
+        or spline_coeff.requires_grad
+        or spline_out.requires_grad
+        or residual_out.requires_grad
+        or scaler.requires_grad
+    ):
+        _announce("jtok")
     coeff = spline_coeff.contiguous()
     out_weight = spline_out.contiguous()
     residual = residual_out.contiguous()
@@ -4405,6 +4415,17 @@ def jtokm_apply(
 ) -> tuple[torch.Tensor, Optional[dict[str, torch.Tensor | tuple[torch.Tensor, torch.Tensor, torch.Tensor]]]]:
     """Apply JTok-M and optionally return compact balance diagnostics."""
     dm, z, orig_shape = _flatten_inputs(delta_m, z_tilde, spline_coeff)
+    if torch.is_grad_enabled() and (
+        delta_m.requires_grad
+        or z_tilde.requires_grad
+        or spline_coeff.requires_grad
+        or spline_out.requires_grad
+        or residual_out.requires_grad
+        or scaler.requires_grad
+        or router_state.requires_grad
+        or router_weight.requires_grad
+    ):
+        _announce("jtokm")
     h = _flatten_aux_input(
         router_state,
         tuple(delta_m.shape[:-1]),

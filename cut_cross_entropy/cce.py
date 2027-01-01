@@ -14,6 +14,7 @@ from cut_cross_entropy.constants import IGNORE_INDEX
 from cut_cross_entropy.doc import CCE_OPTS_DOC, LINEAR_CROSS_ENTROPY_DOC, add_doc_start
 from cut_cross_entropy.mile import _validate_residual_rule
 from cut_cross_entropy.mu_loss import mu_loss_forward_kernel
+from cut_cross_entropy.training_notices import _announce_mile
 from cut_cross_entropy.utils import (
     TensorInfo,
     _build_flat_valids,
@@ -76,6 +77,7 @@ def _validate_cce_inputs(
     mile_group_fraction: torch.Tensor | None = None,
     mile_min_ess_fraction: float = 0.0,
     mile_rule: str = "entropy",
+    bias: torch.Tensor | None = None,
 ) -> None:
     """Keep eager and compiler-boundary input validation identical."""
     if patch_training_enabled:
@@ -142,6 +144,17 @@ def _validate_cce_inputs(
         raise RuntimeError(
             "Cut Cross Entropy requires an ampere GPU or newer. "
             "Consider using torch_compile_linear_cross_entropy for scenarios where one is not available."
+        )
+    if mile_enabled and torch.is_grad_enabled() and (
+        e.requires_grad or c.requires_grad or (bias is not None and bias.requires_grad)
+    ):
+        _announce_mile(
+            mile_rule,
+            mile_gamma,
+            mile_min_ess_fraction,
+            mile_group_mask is not None,
+            mile_group_fraction is not None,
+            patch_training_enabled,
         )
 
 
@@ -524,6 +537,7 @@ def cce_linear_cross_entropy(
         mile_group_fraction,
         mile_min_ess_fraction,
         mile_rule,
+        bias=bias,
     )
 
     if patch_training_enabled:

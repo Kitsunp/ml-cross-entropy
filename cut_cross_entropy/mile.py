@@ -12,6 +12,7 @@ import math
 import torch
 
 from cut_cross_entropy.constants import IGNORE_INDEX
+from cut_cross_entropy.training_notices import _announce_mile
 
 
 def _validate_residual_rule(
@@ -248,6 +249,10 @@ def linear_mile_loss(
     shift = int(shift)
     if shift < 0 or shift >= targets.size(-1):
         raise ValueError(f"shift must be in [0, {targets.size(-1)}), got {shift}.")
+    if torch.is_grad_enabled() and (
+        e.requires_grad or c.requires_grad or (bias is not None and bias.requires_grad)
+    ):
+        _announce_mile(rule, gamma, min_ess_fraction, group_mask is not None)
     if shift:
         e = e[..., :-shift, :]
         targets = targets[..., shift:]

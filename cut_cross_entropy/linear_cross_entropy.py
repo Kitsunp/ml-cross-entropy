@@ -22,6 +22,7 @@ from cut_cross_entropy.doc import (
     add_doc_start,
 )
 from cut_cross_entropy.torch_compile import torch_compile_linear_cross_entropy
+from cut_cross_entropy.training_notices import _announce
 from cut_cross_entropy.utils import (
     CCEWarning,
     _handle_eps,
@@ -325,6 +326,14 @@ def linear_cross_entropy(
             ),
         )
 
+        if (impl != "cce" or mu_loss_enabled) and torch.is_grad_enabled() and (
+            e.requires_grad or c.requires_grad or (bias is not None and bias.requires_grad)
+        ):
+            if impl.startswith("cce_kahan"):
+                _announce("kahan")
+            if mu_loss_enabled and mu_loss_lambda > 0 and softcap is not None:
+                _announce("mu_softcap")
+
         # Eligibility must follow the dtype used by the CUDA kernels, not only
         # the input storage dtype.  RMSNorm can legitimately return FP32 while
         # CUDA autocast makes CCE compute in FP16/BF16; rejecting that case
@@ -358,6 +367,7 @@ def linear_cross_entropy(
                 mile_group_fraction,
                 mile_min_ess_fraction,
                 mile_rule,
+                bias=bias,
             )
             resolved_filter_eps = _handle_eps(cce_opts["filter_eps"], compute_dtype)
             filter_e_grad = cce_opts["filter_e_grad"] and resolved_filter_eps is not None
