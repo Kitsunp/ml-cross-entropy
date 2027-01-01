@@ -5,27 +5,23 @@ common component of output embeddings as a source of logit growth. Mu loss adds
 a differentiable penalty on that common component without explicitly replacing
 or centering the classifier during the forward pass.
 
-![Mu-loss kernel data flow](../assets/mu_loss_kernel.svg)
+[MiLe research](mile-research.md) covers the token weights that can accompany
+this penalty. The [implementation history](history/README.md) tracks the
+partial reduction and the gradient cast.
 
-## How to read the diagram
+[![Mu loss reduces classifier tiles in FP32, combines shards when needed, and adds one common gradient vector to all classifier rows](../assets/mu_loss_kernel.svg)](../assets/mu_loss_kernel.svg)
 
-$C$ is the output classifier, $V$ is its number of vocabulary rows, and $D$ is
-the embedding width. $C_v$ denotes one vocabulary row, not a token activation.
+<details>
+<summary>How vocabulary shards share one classifier mean</summary>
 
-- **Panel (a)** streams `C` in `BLOCK_V x BLOCK_D` tiles and reduces over the
-  vocabulary axis in FP32. Its output is one local vector of length $D$, not a
-  second $V\times D$ tensor.
-- **Panel (b)** synchronizes that vector and the row count only when vocabulary
-  parallelism is active. The finalize kernel divides by global `V`, saves `mu`,
-  and returns the scalar penalty.
-- **Panel (c)** receives `mu` during backward, constructs one length-`D` vector
-  `r`, and adds the same `r` to every row of the already allocated `dC` tensor.
-  The blue rectangle illustrates an in-place tile update; it is not an extra
-  dense gradient allocation.
+The classifier $C$ has $V$ vocabulary rows and embedding width $D$.
+A shard with $V_{\mathrm{local}}$ rows contributes one FP32 vector of length
+$D$. The left panel illustrates a split reduction. The middle panel shows
+how vocabulary-parallel ranks agree on the sum and row count. The right
+panel shows two ways to apply the same row correction. Each backward call
+uses only one route.
 
-The dashed box is therefore conditional distributed communication, whereas the
-solid dark boxes are Triton computation. With an unsharded vocabulary, the
-forward goes directly from the local reduction to finalization.
+</details>
 
 ## Objective
 
@@ -64,17 +60,21 @@ rather than an exact projection onto $\mu=0$.
 
 ## Triton forward
 
-The forward uses two Triton kernels:
+Each program processes $128\times32$ classifier tiles. The scheduler selects
+a power-of-two split count $S$ using the number of local vocabulary tiles,
+the number of 32-column blocks and the GPU's multiprocessor count. It caps
+$S$ at 32 and at the number of available vocabulary tiles.
 
-1. `_output_embedding_sum_kernel` traverses classifier rows in vocabulary tiles
-   and accumulates an FP32 sum for every embedding dimension.
-2. `_mu_loss_finalize_kernel` divides by the global vocabulary size, stores the
-   compact vector $\mu$, and produces the scalar $\lambda\lVert\mu\rVert_2^2$.
+- For $S=1$, `_output_embedding_sum_kernel` writes the local row sum directly.
+- For $S>1$, `_output_embedding_partial_sum_kernel` assigns every $S$-th
+  vocabulary tile to the same split. `_reduce_embedding_partial_sums_kernel`
+  then reduces the $S\times D$ FP32 partials to a single length-$D$ sum.
 
-With vocabulary parallelism, each rank first computes its local row sum. The
-local sums and vocabulary sizes are then combined with distributed
-`all_reduce` operations before the finalize kernel. Every rank therefore uses
-the same global `mu` and global `V`.
+With vocabulary parallelism, two `all_reduce` operations add the local sums
+and the local row counts across ranks. Unsharded execution skips both.
+`_mu_loss_finalize_kernel` divides by the global $V$, writes $\mu$, and
+returns the penalty. The local forward uses two kernel launches in the
+direct case and three in the split case, excluding any collectives.
 
 The scalar mu loss is added to the mean-reduced CCE or MiLe loss:
 
@@ -104,29 +104,34 @@ When input and output embeddings are tied, the shared parameter can still
 receive other gradients through its input-embedding role. The statement above
 describes only the direct derivative of `L_mu`.
 
-### Fused cast path and forced FP16 validation
+### Fused cast and accumulator precision
 
-`cce_kahan_full_c` also has an experimental fused-finalization path. When
-`CCE_MU_FUSED_CAST` is enabled, `_scaled_gradient_cast_mu_kernel` combines
+The final cast and the choice of accumulator precision are separate decisions.
+With `CCE_MU_FUSED_CAST` enabled (the default), a non-FP32 classifier output
+and either an FP32 accumulator or the guarded FP16 path,
+`_scaled_gradient_cast_mu_kernel` reads the accumulated gradient $A$ once.
+For accumulation scale $s$ the stored value is
 
 $$
-\operatorname{cast}\!\left(\frac{\mathrm dC_{\mathrm{CCE}}}{s}\right)
-\quad\text{and}\quad
-\mathrm dOut\,\frac{2\lambda}{V}\mu
+\mathrm dC_v=\operatorname{cast}_{C}\left(
+A_v/s+\mathrm{dOut}\,\frac{2\lambda}{V}\mu
+\right).
 $$
 
-in one read of the accumulated classifier-gradient tile. This removes the
-second full-buffer read/write that would otherwise be needed to add μ-loss
-after the CCE cast. The mathematical gradient is unchanged.
+The kernel adds the correction in FP32 **after** unscaling and **before**
+the output cast. The FP32 accumulator route can use this fusion even on
+shapes ineligible for automatic FP16. An FP32 destination or
+`CCE_MU_FUSED_CAST=0` selects the separate in-place update.
 
 Automatic FP16 accumulation is deliberately guarded. The supported dispatch
 families are Blackwell compute capability CC10.x and CC12.x (for example,
 B100/B200 and RTX 50/PRO Blackwell). The CC10.x path is enabled at the code
 level but still requires validation on the target B100/B200 system. Hopper
 CC9.x devices such as H100, H200, and GH200 are not validated for this route
-and remain on FP32. It also requires contiguous BF16 inputs, no external
+and remain on FP32. The automatic `cce_kahan_full_c` route requires contiguous BF16
+embeddings and classifier weights that both need gradients, no external
 `dLSE`, no vocabulary-parallel reduction, and a sufficiently large work
-surface. The current shape gates are
+surface. MiLe must also have a finite weight bound. The current shape gates are
 
 ```text
 D >= 256 and (B_effective + V) * D >= 8,388,608
@@ -134,52 +139,45 @@ or
 min(B_effective, V) * D >= 1,048,576
 ```
 
-Small models therefore remain on the FP32 classifier accumulator by default.
-For an explicit numerical stress test, an expert caller can force the fused
-FP16 route with:
+For a controlled stress test of `cce_kahan_full_c`, an expert caller can set
+both accumulation overrides explicitly in the benchmark process.
 
 ```bash
-CCE_MU_FUSED_CAST=1
-CCE_DE_ACCUM_DTYPE=fp16
-CCE_DC_ACCUM_DTYPE=fp16
+export CCE_MU_FUSED_CAST=1
+export CCE_DE_ACCUM_DTYPE=fp16
+export CCE_DC_ACCUM_DTYPE=fp16
 ```
 
-This override is for validation and benchmarking, not a production guarantee.
-Set `CCE_MU_FUSED_CAST=0` (and optionally force both accumulation dtypes to
-`fp32`) to reproduce the historical separate μ-gradient path. The fused
-mixed-precision implementation is experimental and has not been hardened as a
-universal production kernel; validate it on the target GPU and training
-trajectory before adopting it for long pretraining runs.
+Explicit dtype overrides bypass automatic eligibility checks. To reproduce
+the separate correction with FP32 accumulation, set `CCE_MU_FUSED_CAST=0`
+and both dtypes to `fp32`. Remove the overrides to restore automatic dispatch.
+Validate precision and training stability on the target GPU before relying
+on the mixed-precision route.
 
 ## Memory contract
 
-Mu loss does not materialize logits. Its persistent and temporary state is:
+The penalty reads classifier rows directly. The following sizes exclude
+ordinary CCE gradients and any distributed communication workspace.
 
-```text
-embedding_sum: O(D), FP32
-mu:            O(D), FP32 and saved for backward
-loss:          one FP32 scalar
-vocab_size:    one FP32 scalar
-```
+| FP32 state | Elements | Lifetime |
+| --- | ---: | --- |
+| Partial row sums | $S D$ only when $S>1$ | Local forward |
+| Local or global sum | $D$ | Forward |
+| Mean vector $\mu$ | $D$ | Saved for backward |
+| Global row count | $1$ | Saved for backward |
+| Penalty | $1$ | Scalar output |
 
-The backward adds directly into the existing $\mathrm dC$ allocation. The
-conservative path uses one additional $O(VD)$ read/write for the row-wise
-regularizer. The fused cast path combines that update with the final cast and
-therefore avoids that second full-buffer traversal; its auxiliary state remains
-$O(D)$, while the accumulated gradient uses FP16 only under the guards above.
+The partial workspace is at most $32D$ FP32 elements, or $128D$ bytes.
+The separate backward visits the existing classifier gradient with an extra
+read and write per element. The fused route writes the usual cast destination
+from the accumulator in a single pass. Neither route constructs a dense
+$V\times D$ correction tensor.
 
-## Mu loss is not hard centering
+## Soft centering
 
-Mu loss penalizes the center but does not execute:
-
-```python
-classifier = classifier - classifier.mean(dim=0)
-```
-
-Consequently, $\mu$ approaches zero according to the optimizer, learning rate,
-coefficient, and training duration; it is not forced to zero after every step.
-This also means that a small coefficient such as `1e-4` can act slowly in short
-training runs.
+A coefficient such as `1e-4` penalizes the common component at each loss
+evaluation. Its effect depends on the optimizer, learning rate and training
+duration. The classifier retains its learned mean during the forward pass.
 
 ## Usage
 
@@ -220,6 +218,7 @@ path and does not allocate the mean-embedding state.
 ## Source and validation
 
 - Kernels: [`cut_cross_entropy/mu_loss.py`](../cut_cross_entropy/mu_loss.py)
+- Gradient finalization in [`cut_cross_entropy/cce_backward.py`](../cut_cross_entropy/cce_backward.py)
 - CCE integration: [`cut_cross_entropy/cce.py`](../cut_cross_entropy/cce.py)
 - Tests: [`tests/test_cce_mu_loss.py`](../tests/test_cce_mu_loss.py)
 

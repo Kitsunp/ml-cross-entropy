@@ -7,36 +7,40 @@ The implementation follows the separation used by the
 corrupts autoregressive inputs, while CCE computes the objective from the
 resulting hidden states and the original clean labels.
 
-![MEAP kernel data flow](../assets/meap_kernel.svg)
+See the [MiLe research note](mile-research.md) for population weighting and
+the [implementation history](history/README.md) for the masking and backward
+changes.
 
-## How to read the diagram
+[![Four panels track eligibility, row-specific permutation, exact selection and model integration with a dedicated embedding](../assets/meap_kernel.svg)](../assets/meap_kernel.svg)
 
-$T$ is the padded sequence length, $N$ is the number of eligible positions in
-one sequence after exclusions, and $K$ is the exact number that MEAP replaces.
-The Triton launch uses one program per batch row.
+<details>
+<summary>How five eligible positions become two masks</summary>
 
-- **Panel (a)** loads the IDs and, when supplied, the existing padding or
-  eligibility mask. A prefix sum simultaneously counts eligible positions and
-  maps sparse positions onto the dense rank domain $[0,N)$. `exclude_last`
-  acts before this count, so the protected final position is not part of $N$.
-- **Panel (b)** permutes those dense ranks using two Philox-derived sequence
-  keys and twelve fixed swap-or-not rounds. Every round pairs ranks and gives
-  both members of a pair the same swap decision, so each round is an
-  involution and their composition remains a bijection.
-- **Panel (c)** compares each unique permuted rank with $K$. The predicate
-  $\mathrm{permuted\_rank}\lt K$ therefore selects exactly $K$ distinct
-  positions without
-  scores, sorting, top-k, collision handling, or retry loops. `tl.where` then
-  chooses between the original ID and the mask-token ID. The output IDs are the
-  only required global write; the selected-position mask is optional.
-- **Panel (d)** places the operation in the training pipeline. Corrupted IDs
-  enter the causal Transformer, while clean labels and the original
-  causal/padding masks remain unchanged. CCE, MiLe, and mu loss operate later
-  on the resulting contextual hidden states.
+- **Panel (a)** applies the exclusion mask before counting eligible positions
+  and assigning dense ranks. For a positive ratio, a nonempty row always
+  receives at least one replacement.
+- **Panel (b)** derives two Philox keys per row. Twelve swap-or-not rounds
+  permute sparse input ranks without sorting or rejection sampling.
+- **Panel (c)** selects permuted ranks below the requested count. The mask
+  and the two atomic counters can be requested independently.
+- **Panel (d)** follows the masked IDs through the final embedding store,
+  causal model and clean target loss. Selected positions can define MiLe
+  populations at training time.
 
-MEAP has no differentiable backward kernel because it is an integer input
-augmentation. Its training effect comes from changing the causal context from
-which hidden states are computed, not from adding another term to the loss.
+### Worked example
+
+A padded row has $T$ positions. Suppose an eligibility
+mask protects BOS and PAD, then `exclude_last=True` removes EOS, the last
+eligible position. Five tokens remain. At a ratio of 0.4 the Triton program
+selects exactly two. For a permutation of $[1,4,2,0,3]$, ranks 1 and 0 select the first and
+fourth eligible positions.
+
+The selected positions receive a reserved ID before the model runs. A
+dedicated trainable vector supplies their final embeddings. Only the vector
+and model parameters receive gradients. The integer sampling operation has
+no backward kernel. The original labels and attention masks stay clean.
+
+</details>
 
 ## Kernel architecture
 
@@ -48,9 +52,9 @@ prefix sum, reductions, and permutation without communication between rows.
 | --- | --- | --- |
 | Program shape | `BLOCK_T = next_power_of_2(sequence_length)` | One static lane domain covers the complete row; lanes beyond $T$ are masked. |
 | Launch | Four warps through `BLOCK_T=512`, eight above it, one stage | Fixed launch policy with no runtime autotuner lookup. |
-| Compile-time flags | Existing-mask presence, padding-mask convention, `exclude_last`, `return_mask`, and `return_metrics` are `tl.constexpr` | Unused mask reads, branches, and diagnostic stores are removed from the compiled specialization. |
-| Row state | Eligibility, prefix ranks, permutation state, and selection stay in registers | No global random-score, sorting workspace, top-k workspace, or atomic counter. |
-| Required I/O | Read IDs and an optional existing mask; write masked IDs | Global memory traffic is linear in the input size. |
+| Compile-time flags | Mask presence and convention, scalar seed type, `exclude_last`, `return_mask` and `return_metrics` are `tl.constexpr` | Unused mask reads, branches, and diagnostic stores are removed from the compiled specialization. |
+| Row state | Eligibility, prefix ranks, permutation state, and selection stay in registers | No global score or sorting workspace. Only optional metrics use atomic counters. |
+| Required I/O | Read IDs, an optional mask and an optional device seed. Write masked IDs. | Global memory traffic is linear in the input size. |
 | Optional I/O | Write one boolean per position only for `return_mask=True`; atomically reduce two counters for `return_metrics=True` | Training can log exact eligible/masked counts without allocating a token mask. |
 | Work | `O(B * T)` with twelve fixed permutation rounds | Execution does not grow as `T log T` as sorting would. |
 
@@ -126,11 +130,15 @@ CUDA path, Leviathan's final `modes @ W_out` Triton kernel loads the mask vector
 and selects it in the same store that writes the BF16 embedding. There is no
 second `[tokens, hidden]` read/modify/write pass.
 
-The backward contract is equally important: rows whose ID equals
-`mask_token_id` are zeroed before Leviathan's `dM`, `dW_out`, spline, projection,
-and codebook gradients. Their original `grad_output` is reduced only into the
-dedicated mask parameter. The normal `HAS_MEAP=False` Triton specialization
-contains neither the ID load nor the mask-vector load.
+In the compiler-safe backward, `torch.where` sends selected output gradients
+to the dedicated vector and zeros their contribution to Leviathan. The
+vector gradient is summed in FP32 and cast once to the parameter dtype.
+The Leviathan path also neutralizes masked intermediates before products and
+reductions. Zero upstream gradients alone would still let a discarded
+infinite mode produce `0 * inf` and contaminate the output-weight gradient.
+This protection applies to masked rows. A nonfinite **active** row still
+needs investigation. The `HAS_MEAP=False` output kernel skips the ID and
+mask-vector loads.
 
 | Embedding route | Owner of the final MEAP selection | Reason |
 | --- | --- | --- |
@@ -144,7 +152,8 @@ mathematics. This keeps checkpoints and inference usable when the optional
 Triton package is absent; physical kernel fusion is a CUDA optimization, not a
 different model definition.
 
-`torch.no_grad()` always selects the checkpoint-free Leviathan inference op,
+In the ordinary CUDA path without requested dynamics checkpoints,
+`torch.no_grad()` selects the checkpoint-free Leviathan inference op,
 even when the mask vector is stored as a trainable `Parameter`. If every
 Leviathan parameter is frozen and only the mask vector trains, the same
 inference op supplies the forward values and a final differentiable selection
@@ -164,6 +173,7 @@ meap_mask_inputs(
     seed=0,
     exclude_last=True,
     return_mask=False,
+    return_metrics=False,
     implementation="triton",
 )
 ```
@@ -178,26 +188,30 @@ meap_mask_inputs(
 - Each row receives $\max(1,\lfloor rN\rfloor)$ replacements, where $r$ is
   `mask_ratio`, when the ratio and eligible count are positive.
 - Sampling is without replacement and independent between rows.
-- `seed` accepts either the original Python integer or a scalar int32/int64
+- `seed` accepts a Python integer in `[0, 2**32 - 1]` or a scalar int32/int64
   tensor on the same CUDA device as `input_ids`. Prefer the device scalar for a
   seed that changes each training step: it prevents `torch.compile` from
   specializing the model graph on every Python integer value. The Triton path
   folds both halves of an int64 device seed into its 32-bit Philox seed; packed
   step, microstep, and rank fields therefore contribute even when they occupy
   bits above bit 31. Device seeds already in the uint32 range remain unchanged.
+  Folding to 32 bits permits collisions. The Torch reference requires an integer
+  seed and uses a different sampling algorithm.
 - `exclude_last=True` removes the last eligible input from sampling. This is
   appropriate when CCE uses `shift=1`, because that hidden state has no valid
   next-token target.
 - The operation never edits the input or labels in place.
-- `return_mask=False` allocates only the output ID tensor. Requesting the
-  boolean mask adds one byte per input position.
-- `enabled=False` returns the original input tensor without allocating an ID
-  copy. When the diagnostic mask is requested, only an all-false boolean tensor
-  is allocated.
+- The Triton path normally allocates the output ID tensor. `return_mask=True`
+  adds one boolean per position. `return_metrics=True` adds two int32 device
+  counters, `[eligible_count, masked_count]`, without requiring a token mask.
+  With both options, the result is `(masked_ids, selected, counts)`.
+- `enabled=False` returns the original input tensor, plus all-false selections
+  and zero counts if requested. With masking enabled and a zero ratio, the
+  counters still report the eligible count when requested.
 
-The fixed-count Triton kernel supports sequence lengths through 4096. The
-reference `implementation="torch"` path is also usable on CPU and exists for
-validation and comparison, not as the recommended training path.
+The fixed-count Triton kernel supports sequence lengths up to 4096.
+`implementation="torch"` can run on CPU and uses random scores and sorting.
+Its temporary storage and sampled positions differ from the Triton path.
 
 ### Selection strategy
 
@@ -217,22 +231,12 @@ argsort, or top-k. Its selection is constructed as follows:
    $[0,N)$ domain. A token is selected exactly when its permuted rank is below
    $K$.
 
-The permuted ranks are unique and exactly $K$ positions satisfy
-$\mathrm{rank}\lt K$:
-there are no collisions, rejection duplicates, data-dependent retry loops,
-atomic updates, or approximate Bernoulli counts. Twelve fixed rounds make the
-selection work $O(T)$ with the same execution structure for dense and padded
-rows.
-
-The implementation uses four warps through block length 512 and eight warps at
-larger lengths. These are compile-time launch choices, so there is no runtime
-autotuner lookup in the training loop.
-
-All selection state lives in registers. The only global reads are the input IDs
-and optional existing mask; the only required global write is the output IDs.
-There are no `.cpu()`, `.item()`, host-generated random tensors, or intermediate
-CPU-to-GPU transfers. Supplying `padding_mask` directly also removes the GPU
-allocation and pass that `~padding_mask` would otherwise require.
+Exactly $K$ eligible positions satisfy the rank test. Selection needs no
+retry loops. The Triton kernel uses a fixed number of rounds and $O(T)$
+work per sequence. In addition to IDs, it reads the supplied eligibility
+or padding mask and the device seed when present. Only requested metrics
+perform atomic updates. Passing `padding_mask` directly avoids computing
+a negated mask in a separate GPU operation.
 
 The tests verify exact counts for ratios 0, 0.01, 0.15, 0.5, and 1.0 with
 dense and sparse eligibility through length 4096. They also check marginal
@@ -271,14 +275,33 @@ $10^{-4}\lVert\mathrm{mean}(C,\mathrm{dim}=0)\rVert_2^2$. Neither MiLe
 nor mu loss changes how
 MEAP positions are sampled.
 
-When MEAP and MiLe are active together, CCE receives the selected-input mask as
-`mile_group_mask`. For `shift=1`, input position $t$ is aligned with the hidden
-row at $t$ that predicts clean label $t+1$; the mask is flattened with exactly
-the same valid-row mapping as CCE, including ignored labels. Let
+To normalize masked and unmasked **token** populations separately, request
+the selected positions and pass them explicitly. Enabling MiLe alone leaves
+one population. The model call below stands for the caller's embedding and
+causal forward, including its dedicated MEAP selection.
 
-$$w_i=(1+H_i)^\gamma,\qquad G=\{i:\text{input }i\text{ was replaced}\}.$$
+```python
+masked_ids, selected = meap_mask_inputs(
+    input_ids,
+    mask_token_id,
+    eligible_mask=eligible,
+    seed=step_seed,
+    return_mask=True,
+)
+hidden = model_forward(masked_ids, attention_mask=attention_mask)
+loss = linear_cross_entropy(
+    hidden, classifier, labels, shift=1, impl="cce_kahan_full_c",
+    mile_enabled=True, mile_group_mask=selected,
+    mu_loss_enabled=True, mu_loss_lambda=1e-4,
+)
+```
 
-The detached weights are normalized independently:
+For `shift=1`, the flag at input $t$ aligns with the hidden row predicting
+clean label $t+1$. CCE compacts the flags along with valid hidden rows.
+Let $G$ contain valid rows whose input was replaced and $\bar G$ contain the
+remaining valid rows. For $w_i=(1+H_i)^\gamma$ and the default ESS setting,
+
+the detached weights in each nonempty group are
 
 $$
 \hat w_i =
@@ -288,22 +311,26 @@ $$
 \end{cases}
 $$
 
-MiLe therefore still ranks examples by entropy *within* both populations, but
-the configured MEAP ratio controls their aggregate objective mass. A single
-global normalization can unintentionally defeat that ratio: in the 5,000-step
-causal probe below, 15% corrupted positions reached mean weight `3.5933` while
-clean positions reached `0.6158`, assigning approximately 50.7% of all NTP
-gradient mass to the synthetic population. Population normalization held both
-means at `1.0` and reduced peak mask-vector gradient RMS from `0.006185` to
-`0.001633` (-73.6%). No NaN or Inf occurred in either 5,000-step run; the result
-isolates and removes this amplification mechanism rather than claiming that a
-short synthetic test proves indefinite training stability.
+The normalization assigns each population a share of the **sum of weights**
+equal to its observed share of valid rows. That share can differ from the
+configured corruption ratio after rounding, exclusions and ignored labels.
+The loss and gradient also depend on the per-token values and derivatives.
 
-This conditional normalization is inactive when either MEAP or MiLe is off.
-It does not change token selection, clean labels, entropy, CCE arithmetic,
-mu loss, evaluation, or inference. The large-vector Triton path folds the
-population sums and count into MiLe's existing reduction kernels instead of
-launching a separate normalization pass.
+In a historical 5,000-step causal probe, global normalization gave the 15%
+corrupted positions mean weight `3.5933` and clean positions `0.6158`.
+The corrupted group therefore accounted for about 50.7% of the weight sum.
+Population normalization held both means at `1.0` and reduced peak mask-vector
+gradient RMS from `0.006185` to `0.001633` (−73.6%). Neither run produced
+a NaN or Inf. This short synthetic comparison measures weight concentration
+and gradient scale only.
+
+The current [MiLe kernels](mile.md) compute each group's sum independently.
+For general powers they also subtract the group's own maximum log base.
+`mile_min_ess_fraction` optionally bounds concentration **within** each
+token group and defaults to zero, which skips second-moment reductions.
+Patch training uses `mile_group_fraction` for row-level fractions and does
+not accept a positive ESS floor. Neither option changes which inputs MEAP
+selects.
 
 Validation and inference should use clean inputs (`enabled=False`). A corrupted
 validation pass may be reported separately as a robustness diagnostic, but it
@@ -336,7 +363,11 @@ alone cannot measure MEAP's retrieval effect.
 
 ## Reproducing compile latency and memory
 
-The isolated runner below uses `torch.compile(..., mode="max-autotune")` only
+The measurements below are historical baselines. They predate the current
+per-population maxima, ESS option and nonfinite-mode isolation. Rerun the
+commands on the target configuration to evaluate those changes.
+
+The isolated runner uses `torch.compile(..., mode="max-autotune")` only
 inside the benchmark, checks eager/compiled outputs and gradients, measures five
 steps, clears warmup gradients before the memory baseline, and enforces a 10 GiB
 total allocated-peak ceiling:
@@ -372,9 +403,8 @@ On an RTX 5070 Ti (driver `610.47`) with Python `3.14.4`, PyTorch
 
 The 512- and 8,192-row entries use 50 paired measurements; 4,096 uses 100.
 This is the full compiled CCE forward+backward, not just the small MiLe
-reduction. Population statistics add a fixed reduction cost whose relative
-impact falls as classifier work grows. Run-to-run variance remains
-sub-millisecond. The production library does not set a compile mode or alter
+reduction. In these runs the relative overhead was smaller at larger row
+counts. The production library does not set a compile mode or alter
 Dynamo/Inductor flags.
 
 MXFP8 weight training still presents BF16 (or the configured activation dtype)

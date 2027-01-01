@@ -85,16 +85,11 @@ _SAVE_KEY_MAP: Dict[str, str] = {
     "rsqrt_por_head": "rsqrt",
     "B_por_head": "B",
     "phi_por_head": "phi",
-    "modes_por_head": "M",
-    "x_hat_por_head": "x_hat",      # keys emitted by the Triton forward (lean)
-    "mean_por_head": "mean",
-    "rsqrt_por_head": "rsqrt",
     "x_hat_per_head": "x_hat",      # legacy aliases (reference forward)
     "mean_per_head": "mean",
     "rsqrt_per_head": "rsqrt",
     "B_per_head": "B",
     "phi_per_head": "phi",
-    "modes_per_head": "M",
 }
 
 
@@ -541,14 +536,8 @@ def leviathan_backward(
             )
         coords = base_k_decompose(ids.long().reshape(-1), b, k)
 
-    # Normalize the forward-kernel saved layout: the Triton forward stores
-    # modes as a single [N, h, krank] tensor (N first), while the backward
-    # expects head-first [h, N, r] (or per-head lists).  Detect by shape.
-    modes = saved.get("modes_por_head")
-    if modes is not None and not isinstance(modes, (list, tuple)):
-        if modes.ndim == 3 and modes.shape[0] == N and modes.shape[1] == h:
-            saved["modes_por_head"] = modes.permute(1, 0, 2).contiguous()
-
+    # _head_backward recomputes modes from phi. Leave shared checkpoints in
+    # their original layout, including square [N, h, r] tensors when N == h.
     shs = _per_head_saves(saved, h)
 
     knot_grid = saved.get("knot_grid")

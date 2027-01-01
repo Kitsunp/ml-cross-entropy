@@ -1,0 +1,253 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1050" viewBox="0 0 1800 1050" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="cce-kernel-title cce-kernel-desc">
+  <title id="cce-kernel-title">Cut Cross Entropy by Vocabulary Tile</title>
+  <desc id="cce-kernel-desc">A shifted label example selects three active rows. Embedding and classifier tiles produce local normalizers. Lock and split reductions merge them, with optional synchronization across vocabulary shards. Backward reconstructs probabilities and applies the one-hot correction in the dense tile or by indexed updates.</desc>
+  <defs>
+    <marker id="cce-kernel-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#59616a"/>
+    </marker>
+    <style>
+      .title { font: 700 34px Georgia, serif; fill: #222a31; }
+      .subtitle { font: 18px Arial, sans-serif; fill: #5e6872; }
+      .panel-title { font: 700 25px Georgia, serif; fill: #222a31; }
+      .section { font: 700 16px Arial, sans-serif; letter-spacing: .7px; fill: #626e7a; }
+      .label { font: 18px Arial, sans-serif; fill: #354554; }
+      .small { font: 16px Arial, sans-serif; fill: #465461; }
+      .bold { font: 700 17px Arial, sans-serif; fill: #2e4255; }
+      .math { font: italic 23px Georgia, serif; fill: #fff; }
+      .formula { font: italic 20px Georgia, serif; fill: #273846; }
+      .mono { font: 17px "Courier New", monospace; fill: #273846; }
+      .white { fill: #fff; }
+      .flow { stroke: #59616a; stroke-width: 2.6; fill: none; marker-end: url(#cce-kernel-arrow); }
+      .guide { stroke: #98a6b3; stroke-width: 2; fill: none; stroke-dasharray: 7 5; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1800" height="1050" fill="#fff"/>
+  <text x="900" y="46" text-anchor="middle" class="title">Cut Cross Entropy by Vocabulary Tile</text>
+  <text x="900" y="78" text-anchor="middle" class="subtitle">N active token rows · D hidden features · W classes on this rank · V classes across all ranks</text>
+
+  <!-- Panel 1. Project one logit tile -->
+  <rect x="30" y="110" width="560" height="830" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="310" y="150" text-anchor="middle" class="panel-title">(a) Project one logit tile</text>
+  <text x="310" y="180" text-anchor="middle" class="section">ALIGN LABELS AND SELECT ACTIVE ROWS</text>
+  <text x="70" y="231" text-anchor="start" class="label">Labels, shift 1</text>
+  <rect x="218" y="205" width="62" height="39" rx="4" fill="#e2e7ec"/>
+  <text x="249" y="231" text-anchor="middle" class="label">0</text>
+  <rect x="286" y="205" width="62" height="39" rx="4" fill="#4da565"/>
+  <text x="317" y="231" text-anchor="middle" class="bold white">2</text>
+  <path d="M317 245 L317 270" class="flow"/>
+  <rect x="286" y="272" width="62" height="37" rx="4" fill="#eda336"/>
+  <text x="317" y="297" text-anchor="middle" class="bold">0</text>
+  <rect x="354" y="205" width="62" height="39" rx="4" fill="#e2e7ec"/>
+  <text x="385" y="231" text-anchor="middle" class="label">–</text>
+  <rect x="422" y="205" width="62" height="39" rx="4" fill="#4da565"/>
+  <text x="453" y="231" text-anchor="middle" class="bold white">4</text>
+  <path d="M453 245 L453 270" class="flow"/>
+  <rect x="422" y="272" width="62" height="37" rx="4" fill="#eda336"/>
+  <text x="453" y="297" text-anchor="middle" class="bold">2</text>
+  <rect x="490" y="205" width="62" height="39" rx="4" fill="#4da565"/>
+  <text x="521" y="231" text-anchor="middle" class="bold white">1</text>
+  <path d="M521 245 L521 270" class="flow"/>
+  <rect x="490" y="272" width="62" height="37" rx="4" fill="#eda336"/>
+  <text x="521" y="297" text-anchor="middle" class="bold">3</text>
+  <text x="70" y="297" text-anchor="start" class="label">Active row IDs</text>
+  <text x="310" y="340" text-anchor="middle" class="small">Gather valid rows and sweep the local vocabulary</text>
+  <rect x="69" y="366" width="192" height="93" fill="#f1dfbb"/>
+  <rect x="69" y="392" width="192" height="41" fill="#eda336"/>
+  <text x="165" y="421" text-anchor="middle" class="math">Eₙ</text>
+  <rect x="359" y="366" width="192" height="93" fill="#aebbc8"/>
+  <rect x="420" y="366" width="71" height="93" fill="#3f82b7"/>
+  <text x="455" y="421" text-anchor="middle" class="math">Cᵀᵥ</text>
+  <text x="139" y="485" text-anchor="middle" class="small">E [N × D]</text>
+  <text x="490" y="485" text-anchor="middle" class="small">Cᵀ [D × W]</text>
+  <text x="310" y="417" text-anchor="middle" class="formula">×</text>
+  <path d="M237 460 L275 504" class="flow"/>
+  <path d="M383 460 L345 504" class="flow"/>
+  <rect x="101" y="506" width="418" height="83" rx="9" fill="#555d66"/>
+  <text x="310" y="538" text-anchor="middle" class="math">zₙᵥ = Eₙ Cᵀᵥ + bᵥ</text>
+  <text x="310" y="568" text-anchor="middle" class="label white">FP32 dot product → round → optional bias</text>
+  <path d="M310 590 L310 620" class="flow"/>
+  <rect x="59" y="622" width="502" height="182" rx="10" fill="#fff" stroke="#98a6b3" stroke-dasharray="8 7" stroke-width="2"/>
+  <text x="310" y="654" text-anchor="middle" class="section">FP32 STATISTICS FOR THE CURRENT TILE</text>
+  <rect x="81" y="677" width="32" height="29" fill="#e2e7ec"/>
+  <rect x="115" y="677" width="32" height="29" fill="#e2e7ec"/>
+  <rect x="149" y="677" width="32" height="29" fill="#cbdeed"/>
+  <rect x="183" y="677" width="32" height="29" fill="#e2e7ec"/>
+  <rect x="217" y="677" width="32" height="29" fill="#e2e7ec"/>
+  <rect x="81" y="708" width="32" height="29" fill="#f1dfbb"/>
+  <rect x="115" y="708" width="32" height="29" fill="#f1dfbb"/>
+  <rect x="149" y="708" width="32" height="29" fill="#555d66"/>
+  <rect x="183" y="708" width="32" height="29" fill="#f1dfbb"/>
+  <rect x="217" y="708" width="32" height="29" fill="#f1dfbb"/>
+  <rect x="81" y="739" width="32" height="29" fill="#e2e7ec"/>
+  <rect x="115" y="739" width="32" height="29" fill="#e2e7ec"/>
+  <rect x="149" y="739" width="32" height="29" fill="#cbdeed"/>
+  <rect x="183" y="739" width="32" height="29" fill="#e2e7ec"/>
+  <rect x="217" y="739" width="32" height="29" fill="#e2e7ec"/>
+  <text x="165" y="730" text-anchor="middle" class="bold white">z</text>
+  <path d="M254 723 L288 723" class="flow"/>
+  <text x="421" y="706" text-anchor="middle" class="formula">m = maxⱼ zⱼ</text>
+  <text x="421" y="743" text-anchor="middle" class="formula">t = m + log Σⱼ exp(zⱼ − m)</text>
+  <text x="310" y="790" text-anchor="middle" class="small">Only the active block of scores lives in registers.</text>
+  <path d="M310 805 L310 840" class="flow"/>
+  <rect x="99" y="842" width="422" height="65" rx="8" fill="#bd665c"/>
+  <text x="310" y="883" text-anchor="middle" class="math">Tile LSE t for each active row</text>
+
+  <!-- Panel 2. Merge over the vocabulary -->
+  <rect x="620" y="110" width="560" height="830" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="900" y="150" text-anchor="middle" class="panel-title">(b) Merge over the vocabulary</text>
+  <text x="900" y="180" text-anchor="middle" class="section">CHOOSE ONE LOCAL REDUCTION PATH</text>
+  <rect x="790" y="205" width="220" height="46" rx="7" fill="#bd665c"/>
+  <text x="900" y="235" text-anchor="middle" class="math">Tile LSE t</text>
+  <path d="M858 252 L774 290" class="flow"/>
+  <path d="M942 252 L1026 290" class="flow"/>
+  <rect x="650" y="292" width="234" height="201" rx="9" fill="#eef4f7" stroke="#6d9bbf" stroke-width="1.8"/>
+  <rect x="916" y="292" width="234" height="201" rx="9" fill="#eef4f7" stroke="#6d9bbf" stroke-width="1.8"/>
+  <text x="767" y="322" text-anchor="middle" class="bold">Lock</text>
+  <text x="1033" y="322" text-anchor="middle" class="bold">Split</text>
+  <rect x="685" y="362" width="25" height="21" fill="#c7a39f"/>
+  <rect x="713" y="362" width="25" height="21" fill="#c7a39f"/>
+  <rect x="741" y="362" width="25" height="21" fill="#bd665c"/>
+  <rect x="769" y="362" width="25" height="21" fill="#c7a39f"/>
+  <rect x="797" y="362" width="25" height="21" fill="#c7a39f"/>
+  <rect x="825" y="362" width="25" height="21" fill="#c7a39f"/>
+  <rect x="951" y="342" width="25" height="17" fill="#c7a39f"/>
+  <rect x="979" y="342" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1007" y="342" width="25" height="17" fill="#bd665c"/>
+  <rect x="1035" y="342" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1063" y="342" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1091" y="342" width="25" height="17" fill="#c7a39f"/>
+  <rect x="951" y="362" width="25" height="17" fill="#c7a39f"/>
+  <rect x="979" y="362" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1007" y="362" width="25" height="17" fill="#bd665c"/>
+  <rect x="1035" y="362" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1063" y="362" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1091" y="362" width="25" height="17" fill="#c7a39f"/>
+  <rect x="951" y="382" width="25" height="17" fill="#c7a39f"/>
+  <rect x="979" y="382" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1007" y="382" width="25" height="17" fill="#bd665c"/>
+  <rect x="1035" y="382" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1063" y="382" width="25" height="17" fill="#c7a39f"/>
+  <rect x="1091" y="382" width="25" height="17" fill="#c7a39f"/>
+  <text x="767" y="423" text-anchor="middle" class="small">Store → barrier → unlock</text>
+  <text x="1033" y="423" text-anchor="middle" class="label">Reduce S partials</text>
+  <text x="767" y="450" text-anchor="middle" class="mono">LSE [N]</text>
+  <text x="1033" y="450" text-anchor="middle" class="mono">[S × N], S ≤ 16</text>
+  <text x="767" y="478" text-anchor="middle" class="small">indexed or fused target</text>
+  <text x="1033" y="478" text-anchor="middle" class="small">fused target store</text>
+  <path d="M767 494 L834 535" class="flow"/>
+  <path d="M1033 494 L966 535" class="flow"/>
+  <rect x="676" y="537" width="448" height="85" rx="9" fill="#555d66"/>
+  <text x="900" y="572" text-anchor="middle" class="math">A = logsumexp(t), q = −z[y]</text>
+  <text x="900" y="601" text-anchor="middle" class="small white">Local FP32 vectors [N] · q is zero off the owning rank</text>
+  <path d="M900 623 L900 655" class="flow"/>
+  <rect x="657" y="657" width="486" height="118" rx="10" fill="#fff" stroke="#98a6b3" stroke-dasharray="8 7" stroke-width="2"/>
+  <text x="900" y="687" text-anchor="middle" class="section">GLOBAL VALUES ACROSS VOCABULARY SHARDS</text>
+  <text x="900" y="722" text-anchor="middle" class="formula">L = logsumexpᵣ Aᵣ, Q = Σᵣ qᵣ</text>
+  <text x="900" y="753" text-anchor="middle" class="small">One rank uses L = A and Q = q directly.</text>
+  <path d="M900 776 L900 810" class="flow"/>
+  <rect x="690" y="812" width="420" height="61" rx="8" fill="#4da565"/>
+  <text x="900" y="851" text-anchor="middle" class="math">NLL = max(L + Q, 0)</text>
+  <text x="900" y="906" text-anchor="middle" class="label">Average over N active rows and save L for backward.</text>
+
+  <!-- Panel 3. Recompute the gradient -->
+  <rect x="1210" y="110" width="560" height="830" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="1490" y="150" text-anchor="middle" class="panel-title">(c) Recompute the gradient</text>
+  <text x="1490" y="180" text-anchor="middle" class="section">MEAN CE · NO SOFTCAP OR GRADIENT FILTER</text>
+  <rect x="1247" y="205" width="154" height="52" rx="6" fill="#3f82b7"/>
+  <text x="1324" y="238" text-anchor="middle" class="label white">E, C, bias</text>
+  <rect x="1416" y="205" width="148" height="52" rx="6" fill="#bd665c"/>
+  <text x="1490" y="238" text-anchor="middle" class="label white">Saved L</text>
+  <rect x="1579" y="205" width="154" height="52" rx="6" fill="#4da565"/>
+  <text x="1656" y="238" text-anchor="middle" class="label white">Target y</text>
+  <path d="M1324 258 L1380 297" class="flow"/>
+  <path d="M1490 258 L1490 297" class="flow"/>
+  <path d="M1656 258 L1600 297" class="flow"/>
+  <rect x="1280" y="299" width="420" height="84" rx="9" fill="#555d66"/>
+  <text x="1490" y="334" text-anchor="middle" class="math">P = exp(z − L), Yᵥ = 1[v = y]</text>
+  <text x="1490" y="362" text-anchor="middle" class="label white">Rebuild z one tile at a time</text>
+  <path d="M1421 384 L1361 422" class="flow"/>
+  <path d="M1559 384 L1619 422" class="flow"/>
+  <rect x="1240" y="424" width="238" height="192" rx="9" fill="#eef4f7" stroke="#6d9bbf" stroke-width="1.8"/>
+  <rect x="1502" y="424" width="238" height="192" rx="9" fill="#eef4f7" stroke="#6d9bbf" stroke-width="1.8"/>
+  <text x="1359" y="454" text-anchor="middle" class="bold">N × W &lt; 2²⁴</text>
+  <text x="1621" y="454" text-anchor="middle" class="bold">N × W ≥ 2²⁴</text>
+  <rect x="1272" y="472" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1307" y="472" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1342" y="472" width="33" height="21" fill="#4da565"/>
+  <rect x="1377" y="472" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1412" y="472" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1272" y="495" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1307" y="495" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1342" y="495" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1377" y="495" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1412" y="495" width="33" height="21" fill="#4da565"/>
+  <rect x="1272" y="518" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1307" y="518" width="33" height="21" fill="#4da565"/>
+  <rect x="1342" y="518" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1377" y="518" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1412" y="518" width="33" height="21" fill="#3f82b7"/>
+  <rect x="1522" y="472" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1539" y="472" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1556" y="472" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1573" y="472" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1590" y="472" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1522" y="495" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1539" y="495" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1556" y="495" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1573" y="495" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1590" y="495" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1522" y="518" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1539" y="518" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1556" y="518" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1573" y="518" width="15" height="21" fill="#3f82b7"/>
+  <rect x="1590" y="518" width="15" height="21" fill="#3f82b7"/>
+  <text x="1621" y="511" text-anchor="middle" class="formula">−</text>
+  <rect x="1638" y="472" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1655" y="472" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1672" y="472" width="15" height="21" fill="#4da565"/>
+  <rect x="1689" y="472" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1706" y="472" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1638" y="495" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1655" y="495" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1672" y="495" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1689" y="495" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1706" y="495" width="15" height="21" fill="#4da565"/>
+  <rect x="1638" y="518" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1655" y="518" width="15" height="21" fill="#4da565"/>
+  <rect x="1672" y="518" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1689" y="518" width="15" height="21" fill="#dce5ec"/>
+  <rect x="1706" y="518" width="15" height="21" fill="#dce5ec"/>
+  <text x="1359" y="568" text-anchor="middle" class="formula">(P − Y) / N</text>
+  <text x="1621" y="568" text-anchor="middle" class="formula">P / N   −   Y / N</text>
+  <text x="1359" y="596" text-anchor="middle" class="small">Fused target subtraction</text>
+  <text x="1621" y="596" text-anchor="middle" class="small">Indexed target update</text>
+  <path d="M1359 617 L1425 655" class="flow"/>
+  <path d="M1621 617 L1555 655" class="flow"/>
+  <rect x="1270" y="657" width="440" height="85" rx="9" fill="#555d66"/>
+  <text x="1490" y="691" text-anchor="middle" class="math">G = (P − Y) / N</text>
+  <text x="1490" y="720" text-anchor="middle" class="label white">dE = G C     ·     dC = Gᵀ E     ·     db = Σₙ Gₙ</text>
+  <path d="M1322 743 L1322 772" class="flow"/>
+  <rect x="1248" y="774" width="148" height="48" rx="7" fill="#3f82b7"/>
+  <text x="1322" y="805" text-anchor="middle" class="label white">dE [N × D]</text>
+  <path d="M1490 743 L1490 772" class="flow"/>
+  <rect x="1416" y="774" width="148" height="48" rx="7" fill="#3f82b7"/>
+  <text x="1490" y="805" text-anchor="middle" class="label white">dC [W × D]</text>
+  <path d="M1658 743 L1658 772" class="flow"/>
+  <rect x="1584" y="774" width="148" height="48" rx="7" fill="#3f82b7"/>
+  <text x="1658" y="805" text-anchor="middle" class="label white">db [W]</text>
+  <rect x="1246" y="850" width="488" height="68" rx="10" fill="#fff" stroke="#98a6b3" stroke-dasharray="8 7" stroke-width="2"/>
+  <text x="1490" y="878" text-anchor="middle" class="small">Presets select native or FP32 gradient buffers.</text>
+  <text x="1490" y="902" text-anchor="middle" class="small">Eligible BF16 workloads can use scaled FP16.</text>
+
+  <!-- Legend -->
+  <rect x="30" y="962" width="1740" height="65" rx="10" fill="#f4f6f7" stroke="#d8dfe5"/>
+  <rect x="59" y="984" width="23" height="21" fill="#eda336"/>
+  <text x="92" y="1001" text-anchor="start" class="small">active rows</text>
+  <rect x="217" y="984" width="23" height="21" fill="#3f82b7"/>
+  <text x="250" y="1001" text-anchor="start" class="small">classifier or gradient</text>
+  <rect x="449" y="984" width="23" height="21" fill="#bd665c"/>
+  <text x="482" y="1001" text-anchor="start" class="small">normalizer</text>
+  <rect x="601" y="984" width="23" height="21" fill="#4da565"/>
+  <text x="634" y="1001" text-anchor="start" class="small">target or loss</text>
+  <text x="1741" y="1001" text-anchor="end" class="label">The compiler can pad saved vectors to static capacity. The kernels use the active rows.</text>
+</svg>

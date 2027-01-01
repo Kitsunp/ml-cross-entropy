@@ -18,16 +18,41 @@ class VocabParallelOptions:
     """Options to configure vocab parallel loss computation
 
     :param start: The start index for this rank's range in the vocab.
-    :param end: The ending index (non-inclusive)
+    :param stop: The ending index (non-inclusive).
     :param group: The distributed process group defining the world for this vocab parallel rank.
     :param reduce_e_grad: Whether or not to all_reduce/synchronize the gradient for the embedding
         matrix across all ranks. This typically should be true, but some frameworks may require setting this to false.
+    :param global_vocab_size: Size of the full vocabulary. Manual ranges must partition
+        [0, global_vocab_size) without gaps or overlaps. Required on every rank for
+        unequal manual shards. Omitting it declares an equal-width partition.
     """
 
     start: int
     stop: int
     group: torch.distributed.ProcessGroup | None = None
     reduce_e_grad: bool = True
+    global_vocab_size: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.start < 0 or self.stop <= self.start:
+            raise ValueError("Each vocabulary shard must be a nonempty range with start >= 0.")
+        if self.global_vocab_size is None:
+            # A single interval cannot prove equality across the group. Reject
+            # locally impossible layouts at setup without a conditional collective.
+            width = self.stop - self.start
+            if self.start % width or (
+                torch.distributed.is_initialized() and self.stop > self.vocab_size
+            ):
+                raise ValueError("Unequal manual shards require global_vocab_size on every rank.")
+        elif self.stop > self.global_vocab_size:
+            raise ValueError("Vocabulary shard exceeds global_vocab_size.")
+
+    @property
+    def vocab_size(self) -> int:
+        """The same global bound on every rank, with no metadata collective."""
+        if self.global_vocab_size is not None:
+            return self.global_vocab_size
+        return (self.stop - self.start) * torch.distributed.get_world_size(self.group)
 
     @classmethod
     def from_vocab(
@@ -38,10 +63,12 @@ class VocabParallelOptions:
     ) -> Self:
         rank = torch.distributed.get_rank(group)
         world_size = torch.distributed.get_world_size(group)
+        if vocab_size < world_size:
+            raise ValueError("Vocabulary must contain at least one class per rank.")
 
         start, stop = partition_n_into_range(vocab_size, rank, world_size)
 
-        return cls(start, stop, group, reduce_e_grad)
+        return cls(start, stop, group, reduce_e_grad, global_vocab_size=vocab_size)
 
 
 @torch.compile(fullgraph=True)

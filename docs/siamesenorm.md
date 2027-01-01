@@ -1,5 +1,25 @@
 # Paired SiameseNorm kernel candidate
 
+[![Paired SiameseNorm streams and vector–Jacobian products in panels c and d, alongside independent PolyNorm kernels](../assets/normalization_kernels.svg)](../assets/normalization_kernels.svg)
+
+<details>
+<summary>Panels (c) and (d) · Two streams and their gradients</summary>
+
+Panel (c) normalizes two streams separately before the weighted sum. Each
+training row saves three FP32 inverse norms. The third is one when the outer
+normalization is disabled. The optional frozen scalar $P$ acts after this
+stage and before the final output cast.
+
+Panel (d) reverses the cast and scalar multiplication, applies the optional
+outer vector–Jacobian product, then splits the gradient across the two
+inputs. The helper $J$ in the footer takes an input row, its inverse norm
+and the upstream gradient after multiplying by the affine weight. Products
+in the figure use real arithmetic. The implementation preserves the dtype
+boundaries described below. The [PolyNorm kernels](polynorm-cute.md) in
+panels (a) and (b) run independently.
+
+</details>
+
 This is a general paired-normalization operator, not a JToK, Leviathan or
 JToK-M kernel. It has no tokenizer, routing, attention, MLP or dataset dependency.
 It replaces one normalization boundary of the existing

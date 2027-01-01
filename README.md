@@ -8,6 +8,14 @@ This software project accompanies the research paper:
 
 As language models grow ever larger, so do their vocabularies. This has shifted the memory footprint of LLMs during training disproportionately to one single layer: the cross-entropy in the loss computation. Cross-entropy builds up a logit matrix with entries for each pair of input tokens and vocabulary items and, for small models, consumes an order of magnitude more memory than the rest of the LLM combined. We propose Cut Cross-Entropy (CCE), a method that computes the cross-entropy loss without materializing the logits for all tokens into global memory. Rather, CCE only computes the logit for the correct token and evaluates the log-sum-exp over all logits on the fly. We implement a custom kernel that performs the matrix multiplications and the log-sum-exp reduction over the vocabulary in flash memory, making global memory consumption for the cross-entropy computation negligible. This has a dramatic effect. Taking the Gemma 2 (2B) model as an example, CCE reduces the memory footprint of the loss computation from 24 GB to 1 MB, and the total training-time memory consumption of the classifier head from 28 GB to 1 GB. To improve the throughput of CCE, we leverage the inherent sparsity of softmax and propose to skip elements of the gradient computation that have a negligible (i.e., below numerical precision) contribution to the gradient. Experiments demonstrate that the dramatic reduction in memory consumption is accomplished without sacrificing training speed or convergence.
 
+## From tokens to gradients
+
+[![Six tokens through masking, tiled CCE, grouped MiLe and the classifier gradient](assets/training_architecture.svg)](docs/architecture.md)
+
+[Follow the green token](docs/architecture.md) · [Leviathan base](assets/leviathan_kernel.svg) · [Training notices](docs/training-notices.md) · [Diagram history](docs/history/README.md)
+
+**Research status.** Standard CE remains the default. The [paired long runs](docs/research/long-runs.md) show opposite outcomes on two byte corpora. Check the [experiment register](docs/research/formulations.md) before repeating a trial and the [Leviathan measurements](docs/research/leviathan-kernel.md) for memory and gradient checks.
+
 ## Getting started
 
 **Requirements**
@@ -38,7 +46,7 @@ precision gates, and end-to-end RTX 5090 training measurements are documented
 in [docs/leviathan-triton.md](docs/leviathan-triton.md).
 The conservative FP32 rationale and the bounded Blackwell CC10.x/CC12.x FP16
 path for MiLe, μ-loss, and MEAP are described in its
-[mixed-accumulation section](docs/cce-modernization.md#mixed-fp16-accumulation-with-mile-and-loss).
+[mixed-accumulation section](docs/cce-modernization.md#mixed-fp16-accumulation-with-mile-and-μ-loss).
 
 > **Experimental status:** the fused mixed-precision μ-loss finalization is
 > research/benchmark code, not a production-hardened guarantee. Keep the
@@ -175,14 +183,17 @@ loss = linear_cross_entropy(
 ```
 
 CCE computes the entropy statistic in the fused forward kernel and applies the
-MiLe-weighted CE gradient in the fused backward kernel. Enabling MiLe always applies the
-stop-gradient and valid-token weight normalization used by the released MiLe
-training code. It does not materialize logits or probabilities in global
+MiLe-weighted CE gradient in the fused backward kernel. This fork normalizes
+detached weights over local valid targets, separately for both populations
+when an input-position `mile_group_mask` is supplied. It does not materialize logits or probabilities in global
 memory. With `mile_enabled=False` (the default), the ordinary CCE path is used
 and no MiLe statistics are allocated. `mile_gamma` only selects the exponent
 while MiLe is enabled. MiLe is not supported by `impl="torch_compile"`.
 See [`docs/mile.md`](docs/mile.md) for the objective, fused weight-kernel
 branches, detached backward, memory contract, and validation coverage.
+
+The experimental token option [`mile_min_ess_fraction`](docs/mile-research.md)
+limits weight concentration per group. Its default of `0.0` skips the extra calculation.
 
 For training diagnostics, `return_loss_metrics=True` with `reduction="mean"`
 returns `(loss, metrics)`. The compact device scalars
@@ -378,10 +389,10 @@ must reset optimizer and scheduler state as described by the paper.
 
 ### Vocabulary Parallelism
 
-We also support computing linear cross-entropy loss for classifier weights sharded
-along the vocabulary dimensions. To use this, provided a `VocabParallelOptions` instance
-to `linear_cross_entropy`. This takes 3 parameters, the `start` and `stop` indices of this rank's
-shard, and the `torch.distributed.ProcessGroup` for this rank's vocab parallel group.
+For classifier weights sharded across the vocabulary, pass `VocabParallelOptions`
+to `linear_cross_entropy`. Use `from_vocab` for contiguous balanced ranges, including
+an uneven final partition. For unequal manual ranges, supply the same
+`global_vocab_size` on **every** rank. Omitting it declares equal-width shards.
 
 
 
@@ -403,7 +414,9 @@ embeddings = model.compute_embedding(inputs)
 vp_classifier = model.get_classifier_weights()
 
 vp_start, vp_stop = model.get_classifier_range()
-vp_opts = VocabParallelOptions(vp_start, vp_stop, group=vp_group)
+vp_opts = VocabParallelOptions(
+    vp_start, vp_stop, group=vp_group, global_vocab_size=model.vocab_size
+)
 
 # alternatively, there is an option to create this
 # by linearly dividing the vocab across ranks

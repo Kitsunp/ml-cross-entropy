@@ -26,17 +26,34 @@ from cut_cross_entropy.vocab_parallel.utils import vp_reduce_e_grad
 
 
 @triton.jit
+def _gradient_cast_offsets(pid, BLOCK: tl.constexpr, WIDE: tl.constexpr):
+    # Widen before the multiply. The first overflowing tile starts at 2**31.
+    if WIDE:
+        return pid.to(tl.int64) * BLOCK + tl.arange(0, BLOCK)
+    else:
+        return pid * BLOCK + tl.arange(0, BLOCK)
+
+
+@triton.jit
 def _scaled_gradient_cast_kernel(
     Input,
     Output,
     n_elements,
     inverse_scale,
     BLOCK: tl.constexpr,
+    WIDE: tl.constexpr,
 ):
-    offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    offsets = _gradient_cast_offsets(tl.program_id(0), BLOCK, WIDE)
     mask = offsets < n_elements
     values = tl.load(Input + offsets, mask=mask, other=0.0).to(tl.float32)
-    tl.store(Output + offsets, values * inverse_scale, mask=mask)
+    result = values * inverse_scale
+    if Output is None:
+        # The private FP16 accumulator is dead. Each lane reads and rewrites
+        # its own two bytes. Bitcast only after the normal FP32 -> BF16 round.
+        bits = result.to(tl.bfloat16).to(tl.float16, bitcast=True)
+        tl.store(Input + offsets, bits, mask=mask)
+    else:
+        tl.store(Output + offsets, result, mask=mask)
 
 
 @triton.jit
@@ -51,9 +68,10 @@ def _scaled_gradient_cast_mu_kernel(
     inverse_scale,
     mu_loss_lambda,
     BLOCK: tl.constexpr,
+    WIDE: tl.constexpr,
 ):
     """Cast the accumulated dC while adding μ-loss in the same memory pass."""
-    offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    offsets = _gradient_cast_offsets(tl.program_id(0), BLOCK, WIDE)
     mask = offsets < n_elements
     values = tl.load(Input + offsets, mask=mask, other=0.0).to(tl.float32)
     dim = offsets % D
@@ -61,25 +79,35 @@ def _scaled_gradient_cast_mu_kernel(
     vocab_size = tl.load(VocabSize)
     d_out = tl.load(dOut)
     mu_gradient = d_out * (2.0 * mu_loss_lambda / vocab_size) * mu
-    tl.store(Output + offsets, values * inverse_scale + mu_gradient, mask=mask)
+    result = values * inverse_scale + mu_gradient
+    if Output is None:
+        bits = result.to(tl.bfloat16).to(tl.float16, bitcast=True)
+        tl.store(Input + offsets, bits, mask=mask)
+    else:
+        tl.store(Output + offsets, result, mask=mask)
 
 
 def _finalize_scaled_gradient(
     gradient: torch.Tensor,
     output_dtype: torch.dtype,
     scale: float,
+    *,
+    consume: bool = False,
 ) -> torch.Tensor:
+    """Only consume an internal accumulator with no outstanding users."""
     assert gradient.is_contiguous()
-    output = torch.empty_like(gradient, dtype=output_dtype)
+    reuse = consume and gradient.dtype == torch.float16 and output_dtype == torch.bfloat16
+    output = None if reuse else torch.empty_like(gradient, dtype=output_dtype)
     _scaled_gradient_cast_kernel[(triton.cdiv(gradient.numel(), 256),)](
         gradient,
         output,
         gradient.numel(),
         1.0 / scale,
         BLOCK=256,
+        WIDE=gradient.numel() >= 2**31,
         num_warps=4,
     )
-    return output
+    return gradient.view(torch.bfloat16) if output is None else output
 
 
 def _finalize_scaled_gradient_with_mu(
@@ -90,13 +118,16 @@ def _finalize_scaled_gradient_with_mu(
     mu_vocab_size: torch.Tensor,
     d_out: torch.Tensor,
     mu_loss_lambda: float,
+    *,
+    consume: bool = False,
 ) -> torch.Tensor:
     """Cast dC and add μ-loss without a second read/write over the FP32 buffer."""
     assert gradient.is_contiguous()
     assert mu.ndim == 1 and mu.numel() == gradient.size(1)
     assert mu_vocab_size.numel() == 1
     assert d_out.numel() == 1
-    output = torch.empty_like(gradient, dtype=output_dtype)
+    reuse = consume and gradient.dtype == torch.float16 and output_dtype == torch.bfloat16
+    output = None if reuse else torch.empty_like(gradient, dtype=output_dtype)
     _scaled_gradient_cast_mu_kernel[(triton.cdiv(gradient.numel(), 256),)](
         gradient,
         output,
@@ -108,9 +139,10 @@ def _finalize_scaled_gradient_with_mu(
         1.0 / scale,
         mu_loss_lambda,
         BLOCK=256,
+        WIDE=gradient.numel() >= 2**31,
         num_warps=4,
     )
-    return output
+    return gradient.view(torch.bfloat16) if output is None else output
 
 
 def _fp16_accum_scale(grad_scale: float, max_weight: float = 1.0) -> float:
@@ -587,7 +619,9 @@ def _cce_backward_kernel(
             d_accum -= tl.where(matches, (target_weight * count)[:, None], 0.0)
 
     should_skip = False
-    if not (HAS_MILE and HAS_DLSE):
+    # A small CE derivative does not bound the independent p * dLSE term.
+    # In particular, p - one_hot(y) can vanish while p[y] is one.
+    if not HAS_DLSE:
         if (FILTER_E_GRAD and COMPUTE_DE) and (FILTER_C_GRAD and COMPUTE_DC):
             if _block_is_filtered(tl.abs(d_accum), filter_eps):
                 return
@@ -742,14 +776,6 @@ _cce_backward_kernel = triton.heuristics(  # type: ignore
         "COMPUTE_DC": lambda args: args["dC"] is not None,
         "COMPUTE_DE": lambda args: args["dE"] is not None,
         "COMPUTE_DBIAS": lambda args: args["dBias"] is not None,
-        # MiLe forward computes its weighted-logit moment with IEEE products;
-        # reconstruct logits with the same precision so backward differentiates
-        # the loss that was actually evaluated.
-        "DOT_PRECISION": lambda args: (
-            "ieee"
-            if args["MiLeWeight"] is not None
-            else ("tf32" if torch.get_float32_matmul_precision() == "high" else "ieee")
-        ),
     }
 )(_cce_backward_kernel)
 _cce_backward_kernel = cce_backward_autotune()(_cce_backward_kernel)  # type: ignore
@@ -786,6 +812,9 @@ def cce_backward_kernel(
     pg: torch.distributed.ProcessGroup | None = None,
     mile_gamma: float | None = None,
     skip_zero_rows: bool = False,
+    mile_residual: bool = False,
+    global_vocab_size: int | None = None,
+    has_entropy_moment: bool | None = None,
 ) -> tuple[torch.Tensor | None, torch.Tensor | None, torch.Tensor | None]:
     assert do.numel() in (e.size(0), 1)
     assert c.size(1) == e.size(1)
@@ -853,6 +882,7 @@ def cce_backward_kernel(
         mu is not None
         and os.getenv("CCE_MU_FUSED_CAST", "1") != "0"
         and auto_mixed_grad_accum
+        and accum_c_fp32
         and dc_accum_dtype == "fp16"
     )
     # Outside that explicitly guarded path, keep the original FP32 guarantee
@@ -899,9 +929,13 @@ def cce_backward_kernel(
     fp16_scale_mode = os.getenv("CCE_FP16_ACCUM_SCALE", "auto")
     if fp16_scale_mode not in {"auto", "off"}:
         raise ValueError("CCE_FP16_ACCUM_SCALE must be 'auto' or 'off'")
-    mile_weight_bound = (
-        _mile_weight_bound(c.size(0), mile_gamma) if mile_weight is not None else 1.0
-    )
+    mile_weight_bound = 1.0
+    if mile_weight is not None:
+        # F2 and R2 have scores in [1, 3] regardless of vocabulary size.
+        # Entropy must be bounded over all shards, even on a small last rank.
+        mile_weight_bound = (
+            3.0 if mile_residual else _mile_weight_bound(global_vocab_size or c.size(0), mile_gamma)
+        )
     if patch_target_weight is not None:
         # Patch rows can contain a data-dependent number of valid targets.
         # B is a conservative bound for the normalized dense row coefficient.
@@ -987,6 +1021,16 @@ def cce_backward_kernel(
     else:
         dc_locks = None
         dc_lock_sizes = (None, 1)
+
+    # Only the entropy moment forces IEEE products in forward. F2 and
+    # unweighted patches also carry a row weight, but use ordinary CE logits.
+    if has_entropy_moment is None:
+        has_entropy_moment = mile_weight is not None
+    dot_precision = (
+        "tf32"
+        if not has_entropy_moment and torch.get_float32_matmul_precision() == "high"
+        else "ieee"
+    )
 
     def launch_vocab_slice(
         c_slice: torch.Tensor,
@@ -1074,6 +1118,7 @@ def cce_backward_kernel(
             FILTER_E_GRAD=filter_e_grad and de is not None,
             FILTER_C_GRAD=filter_c_grad and dc_slice is not None,
             SKIP_ZERO_DOUT=skip_zero_rows,
+            DOT_PRECISION=dot_precision,
             PATCH_SIZE=targets.size(1) if fused_patch_targets else 0,
         )
 
@@ -1155,8 +1200,12 @@ def cce_backward_kernel(
         fused_mu_cast = (
             mu is not None
             and os.getenv("CCE_MU_FUSED_CAST", "1") != "0"
-            and (dc.dtype == torch.float32 or mu_fp16_fastpath)
-            and c_info.dtype != torch.float32
+            # A scaled FP16 accumulator must be unscaled *before* adding μ,
+            # including when the original classifier is an FP32 parameter.
+            and (
+                (dc.dtype == torch.float32 and c_info.dtype != torch.float32)
+                or (mu_fp16_fastpath and dc.dtype == torch.float16)
+            )
         )
         if mu is not None and not fused_mu_cast:
             assert mu_vocab_size is not None
@@ -1174,9 +1223,10 @@ def cce_backward_kernel(
                     mu_vocab_size,
                     do,
                     mu_loss_lambda,
+                    consume=True,
                 )
             else:
-                dc = _finalize_scaled_gradient(dc, c_info.dtype, dc_accum_scale)
+                dc = _finalize_scaled_gradient(dc, c_info.dtype, dc_accum_scale, consume=True)
         else:
             if fused_mu_cast:
                 assert mu_vocab_size is not None
@@ -1189,13 +1239,16 @@ def cce_backward_kernel(
                     mu_vocab_size,
                     do,
                     mu_loss_lambda,
+                    consume=True,
                 )
             else:
                 dc = dc.to(dtype=c_info.dtype)
 
     if de is not None:
         if de_accum_scale != 1.0:
-            de = _finalize_scaled_gradient(de, e_info.dtype, de_accum_scale)
+            de = _finalize_scaled_gradient(
+                de, e_info.dtype, de_accum_scale, consume=not reduce_e_grad
+            )
         else:
             de = de.to(dtype=e_info.dtype)
 

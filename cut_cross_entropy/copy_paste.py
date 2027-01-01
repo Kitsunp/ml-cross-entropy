@@ -22,6 +22,7 @@ import triton.language as tl
 
 from cut_cross_entropy.cce_backward import cce_backward_kernel
 from cut_cross_entropy.cce_lse_forward import cce_lse_forward_kernel
+from cut_cross_entropy.training_notices import _announce
 from cut_cross_entropy.utils import TensorInfo
 
 
@@ -199,8 +200,11 @@ def _copy_paste_sparse_forward_kernel(
                 matching = active & (sorted_ids == candidate)
                 candidate_copy = tl.sum(tl.where(matching, copy_mass, 0.0), 0)
                 candidate_prob = tl.exp(log_a + candidate_logit - lse) + candidate_copy
+                # The target uses a log-space sum. The segment scan can round
+                # its own probability slightly higher. Only rank distinct IDs.
                 rank += (
                     key_valid
+                    & (candidate != target_token)
                     & (
                         (candidate_prob > target_prob)
                         | ((candidate_prob == target_prob) & (candidate < target_token))
@@ -211,6 +215,7 @@ def _copy_paste_sparse_forward_kernel(
                 (
                     active
                     & ~excluded
+                    & (sorted_ids != target_token)
                     & (
                         (mixed > target_prob)
                         | ((mixed == target_prob) & (sorted_ids < target_token))
@@ -882,6 +887,31 @@ _copy_paste_stats_op.register_autograd(
 )
 
 
+def _copy_paste_fractional_weights(
+    log_base: torch.Tensor,
+    row_count: torch.Tensor,
+    active: torch.Tensor,
+    group_fraction: torch.Tensor,
+    gamma: float,
+) -> torch.Tensor:
+    """Match fractional patch semantics without reading device values on the host."""
+    group = torch.where(active, group_fraction.float(), 0.0)
+    # Empty rows are neutral. Invalid metadata on a supervised row must
+    # surface in the objective instead of silently changing population mass.
+    group = torch.where((group >= 0.0) & (group <= 1.0), group, torch.nan)
+
+    def contribution(fraction):
+        member = fraction > 0.0
+        # log(1+H) is nonnegative. Zero is a safe maximum for an empty group.
+        peak = torch.where(member, log_base, 0.0).amax()
+        offset = torch.where(member, log_base - peak, 0.0)
+        component = fraction * torch.exp(gamma * offset)
+        scale = (row_count * fraction).sum() / (row_count * component).sum().clamp_min(1e-20)
+        return component * scale
+
+    return contribution(group) + contribution(torch.where(active, 1.0 - group, 0.0))
+
+
 def copy_paste_loss(
     hidden: torch.Tensor,
     classifier: torch.Tensor,
@@ -912,6 +942,8 @@ def copy_paste_loss(
     negative or out-of-vocabulary IDs ignored. MiLe weights use the exact
     mixture entropy and are detached; fractional MEAP groups are normalized
     using the same valid-target counts as the reference implementation.
+    With MiLe, ``group_fraction`` is detached floating-point metadata in [0, 1].
+    Invalid active values yield a nonfinite objective. Empty rows are ignored.
     Top-1/3 use slot zero in the token phase, including a padded slot layout.
     If ``return_copy_metrics`` is true, a sixth, detached tensor contains
     sums of gate, sink, effective copy gate, target responsibility, target
@@ -957,12 +989,19 @@ def copy_paste_loss(
         raise ValueError("Copy-Paste classifier bias must match the vocabulary.")
     if not math.isfinite(float(mile_gamma)) or mile_gamma < 0:
         raise ValueError("Copy-Paste MiLe gamma must be finite and non-negative.")
+    if use_mile and mile_gamma > torch.finfo(torch.float32).max:
+        raise ValueError("Copy-Paste MiLe gamma must be representable in float32.")
     if not math.isfinite(float(mu_lambda)) or mu_lambda < 0:
         raise ValueError("Copy-Paste mu-loss lambda must be finite and non-negative.")
     if need_topk and patch_size != 1:
         raise ValueError("Copy-Paste Top-1/3 metrics require the token phase (patch_size=1).")
     if group_fraction is not None and group_fraction.shape != (batch, rows):
         raise ValueError("Copy-Paste MiLe groups must match the predicted row geometry.")
+    if use_mile and group_fraction is not None:
+        if not group_fraction.is_floating_point():
+            raise TypeError("Copy-Paste group_fraction must be floating point.")
+        if group_fraction.requires_grad:
+            raise ValueError("Copy-Paste group_fraction is detached population metadata.")
     if not hidden.is_cuda:
         raise ValueError("The fused Copy-Paste loss requires CUDA.")
     tensors = (
@@ -979,6 +1018,25 @@ def copy_paste_loss(
     )
     if any(value is not None and value.device != hidden.device for value in tensors):
         raise ValueError("Copy-Paste inputs must share a CUDA device.")
+    if (use_mile or use_mu or patch_size > 1) and torch.is_grad_enabled() and (
+        hidden.requires_grad
+        or classifier.requires_grad
+        or gate.requires_grad
+        or query.requires_grad
+        or keys.requires_grad
+        or sink.requires_grad
+        or (bias is not None and bias.requires_grad)
+    ):
+        if use_mile and mile_gamma != 0:
+            _announce("copy_mile")
+            if mile_gamma > 5:
+                _announce("mile_high_gamma")
+            if group_fraction is not None:
+                _announce("mile_fractional")
+        if use_mu and mu_lambda != 0:
+            _announce("copy_mu")
+        if patch_size > 1:
+            _announce("copy_patch")
     if batch == 0 or rows == 0:
         zero = hidden.sum() * 0.0
         mu = float(mu_lambda) * classifier.float().mean(0).square().sum() if use_mu else zero
@@ -1062,25 +1120,9 @@ def copy_paste_loss(
             raw = torch.exp(float(mile_gamma) * (log_base - log_base.amax()))
             weights = raw * (valid_count / (raw * row_count).sum().clamp_min(1e-20))
         else:
-            group = group_fraction.float()
-            other = 1.0 - group
-            group_active = active & (group > 0)
-            other_active = active & (other > 0)
-            group_peak = torch.where(group_active, log_base, -torch.inf).amax()
-            other_peak = torch.where(other_active, log_base, -torch.inf).amax()
-            group_peak = torch.where(torch.isfinite(group_peak), group_peak, 0.0)
-            other_peak = torch.where(torch.isfinite(other_peak), other_peak, 0.0)
-            group_offset = torch.where(group_active, log_base - group_peak, 0.0)
-            other_offset = torch.where(other_active, log_base - other_peak, 0.0)
-            group_raw = torch.where(group_active, torch.exp(float(mile_gamma) * group_offset), 0.0)
-            other_raw = torch.where(other_active, torch.exp(float(mile_gamma) * other_offset), 0.0)
-            group_scale = (row_count * group).sum() / (
-                row_count * group * group_raw
-            ).sum().clamp_min(1e-20)
-            other_scale = (row_count * other).sum() / (
-                row_count * other * other_raw
-            ).sum().clamp_min(1e-20)
-            weights = group * group_raw * group_scale + other * other_raw * other_scale
+            weights = _copy_paste_fractional_weights(
+                log_base, row_count, active, group_fraction, float(mile_gamma)
+            )
         weighted = (nll * weights.unsqueeze(-1)).sum() / denominator
     mu = (
         float(mu_lambda) * classifier.float().mean(0).square().sum() if use_mu else ce.new_zeros(())

@@ -1,0 +1,243 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1992" height="1136" viewBox="0 0 1992 1136" role="img" aria-labelledby="training_architecture-title training_architecture-desc" font-family="Arial, sans-serif" text-anchor="middle">
+<title id="training_architecture-title">From clean tokens to classifier gradients</title>
+<desc id="training_architecture-desc">A masked input predicts token 7. CCE computes five losses by vocabulary tile. MiLe normalizes each group before scaling the gradients.</desc>
+<defs><marker id="training_architecture-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#586574"/></marker></defs>
+<rect x="0" y="0" width="1992" height="1136" rx="0" fill="#fff" />
+<text x="996" y="50" font-size="36" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-weight="700">From clean tokens to classifier gradients</text>
+<text x="996" y="84" font-size="20" fill="#536578" >Grouped MiLe  ·  Six tokens, five predictions  ·  Shift = 1  ·  Example in nats</text>
+<rect x="32" y="112" width="624" height="900" rx="16" fill="#fbfaf7" stroke="#d8d3c9" stroke-width="2"/>
+<text x="344" y="156" font-size="28" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-weight="700">(a)  Mask one input</text>
+<text x="344" y="188" font-size="16" fill="#536578" font-weight="700" letter-spacing="1">INPUTS CHANGE  ·  TARGETS STAY CLEAN</text>
+<rect x="684" y="112" width="624" height="900" rx="16" fill="#fbfaf7" stroke="#d8d3c9" stroke-width="2"/>
+<text x="996" y="156" font-size="28" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-weight="700">(b)  Stream the vocabulary</text>
+<text x="996" y="188" font-size="16" fill="#536578" font-weight="700" letter-spacing="1">FIVE VALID ROWS  ·  NO DENSE LOGIT BUFFER</text>
+<rect x="1336" y="112" width="624" height="900" rx="16" fill="#fbfaf7" stroke="#d8d3c9" stroke-width="2"/>
+<text x="1648" y="156" font-size="28" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-weight="700">(c)  Weight the gradients</text>
+<text x="1648" y="188" font-size="16" fill="#536578" font-weight="700" letter-spacing="1">NORMALIZE EACH GROUP  ·  γ = 1</text>
+<text x="344" y="232" font-size="20" fill="#243345" >Clean input IDs and training labels</text>
+<rect x="94" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="134" y="285.26" font-size="22" fill="#fff" font-weight="600">12</text>
+<rect x="178" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="218" y="285.26" font-size="22" fill="#fff" font-weight="600">43</text>
+<rect x="262" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="302" y="285.26" font-size="22" fill="#fff" font-weight="600">7</text>
+<rect x="346" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="386" y="285.26" font-size="22" fill="#fff" font-weight="600">18</text>
+<rect x="430" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="470" y="285.26" font-size="22" fill="#fff" font-weight="600">29</text>
+<rect x="514" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="554" y="285.26" font-size="22" fill="#fff" font-weight="600">2</text>
+<path d="M 94 278 H 68 Q 56 278 56 290 V 866 Q 56 878 68 878 H 89" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)" stroke-dasharray="7 6"/>
+<path d="M344 305V337" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="122" y="340" width="444" height="80" rx="9" fill="#505e6b" />
+<text x="344" y="388" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">MEAP masks the second token</text>
+<path d="M344 420V451" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="94" y="454" width="80" height="52" rx="4" fill="#377eae" />
+<text x="134" y="486.6" font-size="20" fill="#fff" font-weight="600">12</text>
+<rect x="178" y="454" width="80" height="52" rx="4" fill="#358353" />
+<text x="218" y="486.6" font-size="20" fill="#fff" font-weight="600">MASK</text>
+<rect x="262" y="454" width="80" height="52" rx="4" fill="#377eae" />
+<text x="302" y="486.6" font-size="20" fill="#fff" font-weight="600">7</text>
+<rect x="346" y="454" width="80" height="52" rx="4" fill="#377eae" />
+<text x="386" y="486.6" font-size="20" fill="#fff" font-weight="600">18</text>
+<rect x="430" y="454" width="80" height="52" rx="4" fill="#377eae" />
+<text x="470" y="486.6" font-size="20" fill="#fff" font-weight="600">29</text>
+<rect x="514" y="454" width="80" height="52" rx="4" fill="#377eae" />
+<text x="554" y="486.6" font-size="20" fill="#fff" font-weight="600">2</text>
+<path d="M344 506V537" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="106" y="540" width="476" height="80" rx="9" fill="#866799" />
+<text x="344" y="576" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">Embedding lookup → causal model</text>
+<text x="344" y="603" font-size="17" fill="#fff" >A dedicated vector replaces the masked input</text>
+<path d="M344 620V653" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="94" y="656" width="80" height="58" rx="4" fill="#efa735" />
+<text x="134" y="692.59" font-size="23" fill="#243345" font-weight="600">E₀</text>
+<rect x="178" y="656" width="80" height="58" rx="4" fill="#efa735" />
+<text x="218" y="692.59" font-size="23" fill="#243345" font-weight="600">E₁</text>
+<rect x="262" y="656" width="80" height="58" rx="4" fill="#efa735" />
+<text x="302" y="692.59" font-size="23" fill="#243345" font-weight="600">E₂</text>
+<rect x="346" y="656" width="80" height="58" rx="4" fill="#efa735" />
+<text x="386" y="692.59" font-size="23" fill="#243345" font-weight="600">E₃</text>
+<rect x="430" y="656" width="80" height="58" rx="4" fill="#efa735" />
+<text x="470" y="692.59" font-size="23" fill="#243345" font-weight="600">E₄</text>
+<rect x="514" y="656" width="80" height="58" rx="4" fill="#dde2e6" />
+<text x="554" y="692.59" font-size="23" fill="#243345" font-weight="600">E₅</text>
+<text x="344" y="746" font-size="18" fill="#536578" >The last state E₅ has no target.</text>
+<text x="344" y="797" font-size="20" fill="#243345" >Aligned targets from the clean sequence</text>
+<rect x="94" y="852" width="80" height="52" rx="4" fill="#b95e55" />
+<text x="134" y="884.93" font-size="21" fill="#fff" font-weight="600">43</text>
+<rect x="178" y="852" width="80" height="52" rx="4" fill="#b95e55" />
+<text x="218" y="884.93" font-size="21" fill="#fff" font-weight="600">7</text>
+<rect x="262" y="852" width="80" height="52" rx="4" fill="#b95e55" />
+<text x="302" y="884.93" font-size="21" fill="#fff" font-weight="600">18</text>
+<rect x="346" y="852" width="80" height="52" rx="4" fill="#b95e55" />
+<text x="386" y="884.93" font-size="21" fill="#fff" font-weight="600">29</text>
+<rect x="430" y="852" width="80" height="52" rx="4" fill="#b95e55" />
+<text x="470" y="884.93" font-size="21" fill="#fff" font-weight="600">2</text>
+<rect x="514" y="852" width="80" height="52" rx="4" fill="#dde2e6" />
+<text x="554" y="884.93" font-size="21" fill="#fff" font-weight="600">—</text>
+<path d="M134 813V849" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<path d="M218 813V849" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<path d="M302 813V849" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<path d="M386 813V849" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<path d="M470 813V849" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<text x="344" y="960" font-size="20" fill="#243345" >E₁ predicts 7 from the masked input.</text>
+<text x="840" y="234" font-size="21" fill="#243345" >E  ·  5 × D</text>
+<text x="1152" y="234" font-size="21" fill="#243345" >Cᵀ  ·  D × V</text>
+<rect x="724" y="252" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1036" y="252" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="763" y="252" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1075" y="252" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="802" y="252" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1114" y="252" width="36" height="22" rx="1" fill="#377eae" />
+<rect x="841" y="252" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1153" y="252" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="880" y="252" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1192" y="252" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="919" y="252" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1231" y="252" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="724" y="277" width="36" height="22" rx="1" fill="#efa735" />
+<rect x="1036" y="277" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="763" y="277" width="36" height="22" rx="1" fill="#efa735" />
+<rect x="1075" y="277" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="802" y="277" width="36" height="22" rx="1" fill="#efa735" />
+<rect x="1114" y="277" width="36" height="22" rx="1" fill="#377eae" />
+<rect x="841" y="277" width="36" height="22" rx="1" fill="#efa735" />
+<rect x="1153" y="277" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="880" y="277" width="36" height="22" rx="1" fill="#efa735" />
+<rect x="1192" y="277" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="919" y="277" width="36" height="22" rx="1" fill="#efa735" />
+<rect x="1231" y="277" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="724" y="302" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1036" y="302" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="763" y="302" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1075" y="302" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="802" y="302" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1114" y="302" width="36" height="22" rx="1" fill="#377eae" />
+<rect x="841" y="302" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1153" y="302" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="880" y="302" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1192" y="302" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="919" y="302" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1231" y="302" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="724" y="327" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1036" y="327" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="763" y="327" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1075" y="327" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="802" y="327" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1114" y="327" width="36" height="22" rx="1" fill="#377eae" />
+<rect x="841" y="327" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1153" y="327" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="880" y="327" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1192" y="327" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="919" y="327" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1231" y="327" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="724" y="352" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1036" y="352" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="763" y="352" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1075" y="352" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="802" y="352" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1114" y="352" width="36" height="22" rx="1" fill="#377eae" />
+<rect x="841" y="352" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1153" y="352" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="880" y="352" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1192" y="352" width="36" height="22" rx="1" fill="#b7c7d5" />
+<rect x="919" y="352" width="36" height="22" rx="1" fill="#f3dfbd" />
+<rect x="1231" y="352" width="36" height="22" rx="1" fill="#b7c7d5" />
+<text x="996" y="324" font-size="36" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-style="italic">×</text>
+<path d="M 840 377 V 396 Q 840 408 852 408 H 1140 Q 1152 408 1152 396 V 377" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" />
+<path d="M996 408V435" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="784" y="438" width="424" height="76" rx="9" fill="#505e6b" />
+<text x="996" y="472" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">zᵢᵥ = Eᵢ · Cᵥ</text>
+<text x="996" y="499" font-size="17" fill="#fff" >Compute one tile, update row statistics</text>
+<path d="M996 514V543" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="720" y="546" width="552" height="282" rx="10" fill="#fff" stroke="#91a2af" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="996" y="577" font-size="16" fill="#536578" font-weight="bold" letter-spacing="1">FP32 REDUCTIONS</text>
+<text x="868" y="613" font-size="23" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-style="italic">Lᵢ = log Σᵥ exp(zᵢᵥ)</text>
+<text x="1124" y="613" font-size="23" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-style="italic">mᵢ = Σᵥ pᵢᵥ zᵢᵥ</text>
+<text x="996" y="659" font-size="19" fill="#243345" >Entropy  Hᵢ = Lᵢ − mᵢ</text>
+<rect x="788" y="674" width="80" height="42" rx="4" fill="#ba7548" />
+<text x="828" y="701.93" font-size="21" fill="#fff" font-weight="600">1</text>
+<rect x="872" y="674" width="80" height="42" rx="4" fill="#358353" />
+<text x="912" y="701.93" font-size="21" fill="#fff" font-weight="600">4</text>
+<rect x="956" y="674" width="80" height="42" rx="4" fill="#ba7548" />
+<text x="996" y="701.93" font-size="21" fill="#fff" font-weight="600">3</text>
+<rect x="1040" y="674" width="80" height="42" rx="4" fill="#ba7548" />
+<text x="1080" y="701.93" font-size="21" fill="#fff" font-weight="600">4</text>
+<rect x="1124" y="674" width="80" height="42" rx="4" fill="#ba7548" />
+<text x="1164" y="701.93" font-size="21" fill="#fff" font-weight="600">4</text>
+<text x="996" y="753" font-size="19" fill="#243345" >Negative log likelihood  ℓᵢ = Lᵢ − zᵢᵧ</text>
+<rect x="788" y="768" width="80" height="42" rx="4" fill="#b95e55" />
+<text x="828" y="795.93" font-size="21" fill="#fff" font-weight="600">3</text>
+<rect x="872" y="768" width="80" height="42" rx="4" fill="#b95e55" />
+<text x="912" y="795.93" font-size="21" fill="#fff" font-weight="600">1</text>
+<rect x="956" y="768" width="80" height="42" rx="4" fill="#b95e55" />
+<text x="996" y="795.93" font-size="21" fill="#fff" font-weight="600">2</text>
+<rect x="1040" y="768" width="80" height="42" rx="4" fill="#b95e55" />
+<text x="1080" y="795.93" font-size="21" fill="#fff" font-weight="600">2</text>
+<rect x="1124" y="768" width="80" height="42" rx="4" fill="#b95e55" />
+<text x="1164" y="795.93" font-size="21" fill="#fff" font-weight="600">2</text>
+<path d="M996 828V859" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="740" y="862" width="512" height="88" rx="9" fill="#e9f3fa" />
+<text x="996" y="914" font-size="24" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-style="italic">CE = (3 + 1 + 2 + 2 + 2) / 5 = 2</text>
+<text x="996" y="984" font-size="18" fill="#536578" >Backward recomputes logits from E and C.</text>
+<text x="1648" y="234" font-size="20" fill="#243345" >Raw weights  aᵢ = 1 + Hᵢ</text>
+<rect x="1440" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="1480" y="285.26" font-size="22" fill="#fff" font-weight="600">2</text>
+<rect x="1524" y="252" width="80" height="52" rx="4" fill="#358353" />
+<text x="1564" y="285.26" font-size="22" fill="#fff" font-weight="600">5</text>
+<rect x="1608" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="1648" y="285.26" font-size="22" fill="#fff" font-weight="600">4</text>
+<rect x="1692" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="1732" y="285.26" font-size="22" fill="#fff" font-weight="600">5</text>
+<rect x="1776" y="252" width="80" height="52" rx="4" fill="#377eae" />
+<text x="1816" y="285.26" font-size="22" fill="#fff" font-weight="600">5</text>
+<path d="M1552 304V337" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<path d="M1824 304V337" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="1372" y="340" width="220" height="84" rx="9" fill="#358353" />
+<text x="1482" y="378" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">1 masked row</text>
+<text x="1482" y="405" font-size="17" fill="#fff" >Mean 5 / 1 = 5</text>
+<rect x="1608" y="340" width="312" height="84" rx="9" fill="#377eae" />
+<text x="1764" y="378" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">4 clean rows</text>
+<text x="1764" y="405" font-size="17" fill="#fff" >Mean (2 + 4 + 5 + 5) / 4 = 4</text>
+<path d="M1552 424V451" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<path d="M1824 424V451" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="1408" y="454" width="480" height="76" rx="9" fill="#505e6b" />
+<text x="1648" y="488" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">wᵢ = stopgrad(aᵢ / group mean)</text>
+<text x="1648" y="515" font-size="17" fill="#fff" >The masked row gets weight 5 / 5 = 1</text>
+<path d="M1648 530V561" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="1440" y="564" width="80" height="52" rx="4" fill="#377eae" />
+<text x="1480" y="596.93" font-size="21" fill="#fff" font-weight="600">0.5</text>
+<rect x="1524" y="564" width="80" height="52" rx="4" fill="#358353" />
+<text x="1564" y="596.93" font-size="21" fill="#fff" font-weight="600">1</text>
+<rect x="1608" y="564" width="80" height="52" rx="4" fill="#377eae" />
+<text x="1648" y="596.93" font-size="21" fill="#fff" font-weight="600">1</text>
+<rect x="1692" y="564" width="80" height="52" rx="4" fill="#377eae" />
+<text x="1732" y="596.93" font-size="21" fill="#fff" font-weight="600">1.25</text>
+<rect x="1776" y="564" width="80" height="52" rx="4" fill="#377eae" />
+<text x="1816" y="596.93" font-size="21" fill="#fff" font-weight="600">1.25</text>
+<path d="M1648 616V645" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="1384" y="648" width="528" height="80" rx="9" fill="#e1efe3" />
+<text x="1648" y="696" font-size="24" fill="#243345" font-family="Georgia, 'Times New Roman', serif" font-style="italic">MiLe = Σᵢ wᵢ ℓᵢ / 5 = 9.5 / 5 = 1.9</text>
+<path d="M1648 728V759" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="1384" y="762" width="528" height="84" rx="9" fill="#505e6b" />
+<text x="1648" y="800" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">Gᵢᵥ = (wᵢ / 5) (pᵢᵥ − 𝟙[v = yᵢ])</text>
+<text x="1648" y="827" font-size="17" fill="#fff" >The weight scales each row’s gradient</text>
+<path d="M1508 846V879" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<path d="M1788 846V879" fill="none" stroke="#586574" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#training_architecture-arrow)"/>
+<rect x="1372" y="882" width="256" height="84" rx="9" fill="#377eae" />
+<text x="1500" y="920" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">dE = G C</text>
+<text x="1500" y="947" font-size="17" fill="#fff" >Back to the model</text>
+<rect x="1644" y="882" width="276" height="84" rx="9" fill="#377eae" />
+<text x="1782" y="920" font-size="24" fill="#fff" font-family="Georgia, 'Times New Roman', serif" font-style="italic">dC = Gᵀ E</text>
+<text x="1782" y="947" font-size="17" fill="#fff" >Back to the classifier</text>
+<rect x="32" y="1036" width="1928" height="72" rx="9" fill="#f3f6f8" stroke="#cbd4dc"/>
+<rect x="68" y="1060" width="32" height="24" rx="2" fill="#377eae" />
+<text x="114" y="1079" font-size="18" fill="#243345" text-anchor="start">Clean group</text>
+<rect x="292" y="1060" width="32" height="24" rx="2" fill="#358353" />
+<text x="338" y="1079" font-size="18" fill="#243345" text-anchor="start">Masked group</text>
+<rect x="542" y="1060" width="32" height="24" rx="2" fill="#efa735" />
+<text x="588" y="1079" font-size="18" fill="#243345" text-anchor="start">Hidden row</text>
+<rect x="758" y="1060" width="32" height="24" rx="2" fill="#b95e55" />
+<text x="804" y="1079" font-size="18" fill="#243345" text-anchor="start">Target or NLL</text>
+<text x="1928" y="1079" font-size="18" fill="#243345" text-anchor="end">Both groups contribute to the same loss.</text>
+</svg>

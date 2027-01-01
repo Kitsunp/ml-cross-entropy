@@ -14,6 +14,8 @@ import triton
 import triton.language as tl
 from torch import nn
 
+from cut_cross_entropy.training_notices import _announce
+
 
 def meap_attention_diagnostics(
     clean_attention: torch.Tensor,
@@ -604,6 +606,8 @@ def meap_mask_inputs(
             outputs.append(torch.zeros(2, device=input_ids.device, dtype=torch.int32))
         return tuple(outputs) if len(outputs) > 1 else output
 
+    if mask_ratio > 0 and torch.is_grad_enabled():
+        _announce("meap")
     if mask_ratio == 0.0 and not return_metrics:
         output = input_ids.clone()
         if return_mask:

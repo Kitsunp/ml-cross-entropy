@@ -115,7 +115,7 @@ def _prepare_mile_group_mask(
 ) -> torch.Tensor:
     """Align an input-position mask with CCE's compact valid-row domain."""
     aligned = group_mask.contiguous().flatten()
-    return aligned.index_select(0, valids.to(torch.long))
+    return aligned.index_select(0, valids)
 
 
 @torch.library.custom_op(
@@ -156,6 +156,7 @@ def _cce_backward_op(
     mu_loss_enabled: bool,
     mu_loss_lambda: float,
     patch_training_enabled: bool,
+    mile_rule: str = "entropy",
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     original_e = e
     original_c = c
@@ -168,6 +169,9 @@ def _cce_backward_op(
     if patch_training_enabled:
         runtime_valids = None
     else:
+        # Forward aligned indices to a compact copy. Rebuilding them from
+        # the source strides would select the wrong row after a sliced batch.
+        targets = targets.contiguous()
         runtime_valids = _build_flat_valids(targets, ignore_index, shift, c.size(0))
         assert runtime_valids is not None
         valid_count = runtime_valids.size(0)
@@ -200,6 +204,7 @@ def _cce_backward_op(
         return_loss_metrics=return_loss_metrics,
         auto_mixed_grad_accum=auto_mixed_grad_accum,
         mile_gamma=mile_gamma if mile_enabled else None,
+        mile_rule=mile_rule,
         mile_group_mask=None,
         mu_loss_lambda=mu_loss_lambda if mu_loss_enabled else None,
         patch_training_enabled=patch_training_enabled,
@@ -281,6 +286,7 @@ def _cce_backward_fake(
     mu_loss_enabled: bool,
     mu_loss_lambda: float,
     patch_training_enabled: bool,
+    mile_rule: str = "entropy",
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     del (
         grad_loss,
@@ -307,6 +313,7 @@ def _cce_backward_fake(
         mu_loss_enabled,
         mu_loss_lambda,
         patch_training_enabled,
+        mile_rule,
     )
     # The real path makes e contiguous before the kernel and reshapes that
     # contiguous gradient back to the original shape.
@@ -350,6 +357,8 @@ def _cce_forward_op(
     forward_used_autocast: bool,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: int = 0,
+    mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> tuple[
     torch.Tensor,
     torch.Tensor,
@@ -391,7 +400,9 @@ def _cce_forward_op(
         return_loss_metrics=return_loss_metrics,
         auto_mixed_grad_accum=auto_mixed_grad_accum,
         mile_gamma=mile_gamma if mile_enabled else None,
+        mile_rule=mile_rule,
         mile_group_mask=prepared_mile_group_mask,
+        mile_min_ess_fraction=mile_min_ess_fraction,
         return_topk=return_topk,
         mile_group_fraction=(
             mile_group_fraction.to(torch.float32).contiguous().flatten()
@@ -432,13 +443,14 @@ def _cce_forward_op(
     ) = kernel_ctx.saved_tensors
     if patch_training_enabled:
         assert saved_valids is None
-        saved_valids = _empty(saved_e, dtype=torch.int64)
     else:
         assert saved_valids is not None
         lse = _pad_valid_rows(lse, valid_capacity)
-        saved_valids = _pad_valid_rows(saved_valids, valid_capacity)
         if mile_weight is not None:
             mile_weight = _pad_valid_rows(mile_weight, valid_capacity)
+    # Backward always rebuilds the indices from the original labels. Preserve
+    # the custom-op output slot without holding another int64 per prediction.
+    saved_valids = _empty(saved_e, dtype=torch.int64)
     if TORCH_2_14_MEMORY_ANNOTATIONS:
         annotate_tensors(
             "cce.forward",
@@ -496,6 +508,8 @@ def _cce_forward_fake(
     forward_used_autocast: bool,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: int = 0,
+    mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> tuple[
     torch.Tensor,
     torch.Tensor,
@@ -511,6 +525,8 @@ def _cce_forward_fake(
         ignore_index,
         mile_group_mask,
         mile_group_fraction,
+        mile_min_ess_fraction,
+        mile_rule,
         softcap,
         accum_e_fp32,
         accum_c_fp32,
@@ -524,12 +540,7 @@ def _cce_forward_fake(
     )
     valid_capacity = _maximum_valid_rows(targets, shift, patch_training_enabled)
     lse = e.new_empty((valid_capacity,), dtype=torch.float32)
-    # torch.nonzero, used by _build_flat_valids, returns int64 indices.
-    valids = (
-        _empty(e, dtype=torch.int64)
-        if patch_training_enabled
-        else e.new_empty((valid_capacity,), dtype=torch.int64)
-    )
+    valids = _empty(e, dtype=torch.int64)
     # Each absent optional gets its own placeholder. Returning the same empty
     # tensor object more than once would declare output aliasing in FakeTensor,
     # which violates the functional custom-op contract.
@@ -601,6 +612,8 @@ def _setup_context(ctx, inputs, output) -> None:
         forward_used_autocast,
         _mile_group_fraction,
         _return_topk,
+        _mile_min_ess_fraction,
+        mile_rule,
     ) = inputs
     (
         _loss,
@@ -634,10 +647,14 @@ def _setup_context(ctx, inputs, output) -> None:
     ctx.auto_mixed_grad_accum = auto_mixed_grad_accum
     ctx.mile_enabled = mile_enabled
     ctx.mile_gamma = mile_gamma
+    ctx.mile_rule = mile_rule
     ctx.mu_loss_enabled = mu_loss_enabled
     ctx.mu_loss_lambda = mu_loss_lambda
     ctx.patch_training_enabled = patch_training_enabled
     ctx.forward_used_autocast = forward_used_autocast
+    # Only loss carries a gradient. Avoid allocating zero cotangents for the
+    # saved LSE, weights and metrics at this opaque custom-op boundary.
+    ctx.set_materialize_grads(False)
     ctx.mark_non_differentiable(
         metrics,
         lse,
@@ -693,6 +710,7 @@ def _backward(ctx, *grads):
         ctx.mu_loss_enabled,
         ctx.mu_loss_lambda,
         ctx.patch_training_enabled,
+        ctx.mile_rule,
     )
     return (
         de,
@@ -720,8 +738,10 @@ def _backward(ctx, *grads):
         None,
         None,
         None,
-        None,  # Detached fractional population metadata (last forward argument).
+        None,  # Detached fractional population metadata.
         None,  # Top-k is read-only forward telemetry.
+        None,  # ESS projection is already folded into saved detached weights.
+        None,  # Static score rule.
     )
 
 
@@ -753,6 +773,8 @@ def compiler_cce_linear_cross_entropy(
     forward_used_autocast: bool,
     mile_group_fraction: torch.Tensor | None = None,
     return_topk: int = 0,
+    mile_min_ess_fraction: float = 0.0,
+    mile_rule: str = "entropy",
 ) -> tuple[torch.Tensor, torch.Tensor | None]:
     """Run the supported training subset as one compiler-visible custom op."""
     outputs = _cce_forward_op(
@@ -783,5 +805,7 @@ def compiler_cce_linear_cross_entropy(
         forward_used_autocast,
         mile_group_fraction,
         return_topk,
+        mile_min_ess_fraction,
+        mile_rule,
     )
     return outputs[0], outputs[1] if return_loss_metrics else None

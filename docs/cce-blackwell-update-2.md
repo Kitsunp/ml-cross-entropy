@@ -11,6 +11,55 @@ The measurements below cover direct `cce_kahan_full_c` execution with MiLe and
 mu-loss. No production compile mode, environment switch, or new public flag was
 added by this update.
 
+[![Tiled projection, local and distributed reductions, and the two backward paths](../assets/cce_kernel.svg)](../assets/cce_kernel.svg)
+
+<details>
+<summary>Follow one row from its target to the gradient</summary>
+
+[Open the full-size CCE diagram](../assets/cce_kernel.svg). The figure follows
+ordinary token CE with a mean reduction, unit upstream gradient and no
+softcap, gradient filtering or auxiliary loss. It describes the current code.
+The measurements below refer to the August revision.
+
+**(a) Follow a row.** With `shift=1`, the labels `[0, 2, ignore, 4, 1]`
+supervise input rows `[0, 2, 3]` with classes `[2, 4, 1]`. The
+[row selector](../cut_cross_entropy/utils.py) excludes ignored and
+out-of-range labels. The [forward kernel](../cut_cross_entropy/cce_lse_forward.py)
+uses these indices to load embeddings and keeps the current score tile in
+registers. It accumulates the dot product in FP32, rounds to the compute
+dtype, adds optional bias and computes a max-centered log-sum-exp (LSE).
+`N` counts active rows. `W` is the local classifier width, equal to the
+whole vocabulary size `V` on a single rank.
+
+**(b) Follow the normalizer and the target.** The lock path merges tile
+LSEs in place with `logaddexp`. The current forward kernel restores a
+`tl.debug_barrier()` after the LSE, optional mean and Top-k stores and
+before the scalar lock release. This lets every warp finish publishing
+its rows, including the final partial tile, before another block reads
+the shared statistics.
+
+The [split path](../cut_cross_entropy/cce_lse_forward_split.py) writes up
+to 16 local partials per row and merges them in a second kernel.
+Automatic selection requires `0 < N <= 512`, more than one proposed split,
+non-FP32 inputs and no requested mean logit. MiLe requests that moment.
+A split partitions local work on a GPU. With [vocabulary sharding](../cut_cross_entropy/vocab_parallel/utils.py),
+each rank also contributes its local LSE to a global max-and-sum reduction.
+Only the rank holding the target contributes its negative score. The
+[loss wrapper](../cut_cross_entropy/cce.py) clamps the resulting NLL at zero.
+
+**(c) Follow the gradient.** The [backward kernel](../cut_cross_entropy/cce_backward.py)
+reconstructs probabilities from the saved global LSE. For uncapped token
+CE, `N * W >= 2**24` moves the target update to a separate indexed kernel.
+Softcapping keeps the correction fused and applies its derivative. The
+figure shows active-row gradients before scattering them to their original
+positions. Across ranks, `dE` is summed by default, while `dC` and bias
+gradients belong to their local classes. The [accumulation policy](cce-modernization.md)
+can select scaled FP16 buffers for eligible BF16 workloads. The
+[compiler boundary](../cut_cross_entropy/cce_compile.py) pads saved row
+statistics to fixed capacity on supported compiled calls.
+
+</details>
+
 ## Engineering changes
 
 ### Sparse target work
@@ -26,10 +75,15 @@ reduction. Normal CCE execution also stops producing and sorting the unused
 vocabulary-wide `logit_avg` tensor. The existing split-V path retains its fused
 target store because each split already owns a disjoint vocabulary interval;
 this update does not force an extra launch onto that separate architecture.
-FP32 with global matmul precision `high` also keeps the target fused: its dense
-tile uses TF32 products, whereas an indexed scalar dot is IEEE. Keeping both LSE
-and target in the same tile prevents mixed-product semantics. The measured BF16
-training path remains indexed even when the global policy is `high`.
+At the time of this update, FP32 with global matmul precision `high` kept the
+target fused to avoid mixing TF32 tile products with an IEEE scalar dot. The
+measured BF16 training path remained indexed.
+
+In the current [lock implementation](../cut_cross_entropy/cce_lse_forward.py),
+single-target rows with `CCE_AUTOTUNE=0` use the diagonal of a tiled
+`tl.dot` with the same dot precision policy as the LSE path, including for
+FP32 storage. Autotuned lock calls, patch targets and split reductions
+extract the target score from the vocabulary tile.
 
 Backward uses two paths:
 
@@ -51,7 +105,8 @@ large launches.
 - `GROUP_B=16` improves classifier locality on the measured Blackwell shapes.
 - The lock forward path launches an aligned vocabulary prefix through an
   even-`V` specialization and handles only the unaligned tail with masks.
-- Redundant debug barriers were removed after verifying the generated kernels.
+- The August revision removed debug barriers. The current lock path restores
+  the pre-release barrier described in panel (b).
 - Shared mixed-accumulation scaling is converted once and reused by both
   gradient destinations.
 

@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1000" viewBox="0 0 1800 1000" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="title desc">
+  <title id="title">Leviathan and the JTok Kernels</title>
+  <desc id="desc">ID 27 selects rows 1, 2 and 3 from base-four codebooks. A shared seed feeds the embedding and a coordinate bridge. Plain JTok gates an update multiplicatively. JTok-M adds a normalized, routed residual. Gradients through both seed uses combine before the codebook scatter.</desc>
+  <defs>
+    <marker id="jtokArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#59616a"/>
+    </marker>
+    <style>
+      text { text-anchor: middle; font-family: Arial, sans-serif; fill: #303941; }
+      .title { font: 700 34px Georgia, serif; fill: #222a31; }
+      .subtitle { font: 18px Arial, sans-serif; fill: #5e6872; }
+      .panel-title { font: 700 25px Georgia, serif; fill: #222a31; }
+      .section { font: 700 16px Arial, sans-serif; letter-spacing: .7px; fill: #626c76; }
+      .label { font: 18px Arial, sans-serif; }
+      .bold { font: 700 17px Arial, sans-serif; }
+      .small { font: 16px Arial, sans-serif; }
+      .tiny { font: 14px Arial, sans-serif; }
+      .math { font: italic 23px Georgia, serif; }
+      .formula { font: italic 20px Georgia, serif; }
+      .mono { font: 16px "Courier New", monospace; }
+      .white { fill: #fff; }
+      .flow { stroke: #59616a; stroke-width: 2.5; fill: none; marker-end: url(#jtokArrow); }
+      .outline { fill: #fff; stroke: #9fa7ae; stroke-width: 2; stroke-dasharray: 8 7; }
+      .frame { fill: #eef4f7; stroke: #6d9aba; stroke-width: 1.8; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1800" height="1000" fill="#fff"/>
+  <text x="900" y="46" class="title">Leviathan and the JTok Kernels</text>
+  <text x="900" y="78" class="subtitle">Reuse the gathered seed  ·  evaluate selected spline surfaces  ·  merge gradients before the codebook scatter</text>
+
+  <!-- (a) Gather the seed once -->
+  <g id="jtok-1" transform="translate(30 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(a) Gather the seed once</text>
+  <text x="280" y="68" class="section">TOKEN ID 27  ·  THREE DIGITS IN BASE FOUR</text>
+  <text x="111" y="109" class="formula">C₀[1]</text>
+  <rect x="48" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="74" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="100" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="126" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="152" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="48" y="153" width="23" height="24" fill="#3f82b7"/>
+  <rect x="74" y="153" width="23" height="24" fill="#3f82b7"/>
+  <rect x="100" y="153" width="23" height="24" fill="#3f82b7"/>
+  <rect x="126" y="153" width="23" height="24" fill="#3f82b7"/>
+  <rect x="152" y="153" width="23" height="24" fill="#3f82b7"/>
+  <rect x="48" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="74" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="100" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="126" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="152" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="48" y="207" width="23" height="24" fill="#aebbc8"/>
+  <rect x="74" y="207" width="23" height="24" fill="#aebbc8"/>
+  <rect x="100" y="207" width="23" height="24" fill="#aebbc8"/>
+  <rect x="126" y="207" width="23" height="24" fill="#aebbc8"/>
+  <rect x="152" y="207" width="23" height="24" fill="#aebbc8"/>
+  <text x="280" y="109" class="formula">C₁[2]</text>
+  <rect x="217" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="243" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="269" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="295" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="321" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="217" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="243" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="269" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="295" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="321" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="217" y="180" width="23" height="24" fill="#3f82b7"/>
+  <rect x="243" y="180" width="23" height="24" fill="#3f82b7"/>
+  <rect x="269" y="180" width="23" height="24" fill="#3f82b7"/>
+  <rect x="295" y="180" width="23" height="24" fill="#3f82b7"/>
+  <rect x="321" y="180" width="23" height="24" fill="#3f82b7"/>
+  <rect x="217" y="207" width="23" height="24" fill="#aebbc8"/>
+  <rect x="243" y="207" width="23" height="24" fill="#aebbc8"/>
+  <rect x="269" y="207" width="23" height="24" fill="#aebbc8"/>
+  <rect x="295" y="207" width="23" height="24" fill="#aebbc8"/>
+  <rect x="321" y="207" width="23" height="24" fill="#aebbc8"/>
+  <text x="449" y="109" class="formula">C₂[3]</text>
+  <rect x="386" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="412" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="438" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="464" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="490" y="126" width="23" height="24" fill="#aebbc8"/>
+  <rect x="386" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="412" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="438" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="464" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="490" y="153" width="23" height="24" fill="#aebbc8"/>
+  <rect x="386" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="412" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="438" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="464" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="490" y="180" width="23" height="24" fill="#aebbc8"/>
+  <rect x="386" y="207" width="23" height="24" fill="#3f82b7"/>
+  <rect x="412" y="207" width="23" height="24" fill="#3f82b7"/>
+  <rect x="438" y="207" width="23" height="24" fill="#3f82b7"/>
+  <rect x="464" y="207" width="23" height="24" fill="#3f82b7"/>
+  <rect x="490" y="207" width="23" height="24" fill="#3f82b7"/>
+  <text x="29" y="144" class="tiny">0</text>
+  <text x="29" y="171" class="tiny">1</text>
+  <text x="29" y="198" class="tiny">2</text>
+  <text x="29" y="225" class="tiny">3</text>
+  <path d="M 111 235 L 196 282" class="flow"/>
+  <path d="M 280 235 L 280 282" class="flow"/>
+  <path d="M 449 235 L 364 282" class="flow"/>
+  <rect x="68" y="285" width="424" height="79" rx="8" fill="#555d66"/>
+  <text x="280" y="318.5" class="math white">z = C₀[1] + C₁[2] + C₂[3]</text>
+  <text x="280" y="343.5" class="small white">Differentiable seed matrix [N, d]</text>
+  <path d="M 213 366 L 150 407" class="flow"/>
+  <path d="M 347 366 L 410 407" class="flow"/>
+  <rect x="26" y="410" width="242" height="186" rx="9" class="outline"/>
+  <rect x="292" y="410" width="242" height="186" rx="9" class="outline"/>
+  <text x="147" y="440" class="section">LEVIATHAN HEADS</text>
+  <text x="413" y="440" class="section">MODEL BRIDGE</text>
+  <text x="147" y="470" class="small">Project and normalize</text>
+  <text x="147" y="494" class="small">Sigmoid and spline</text>
+  <text x="413" y="470" class="small">Example from the probe</text>
+  <text x="413" y="494" class="small">Linear and LayerNorm</text>
+  <path d="M 58 569 H 236 M 58 569 V 519" fill="none" stroke="#aebbc8" stroke-width="1.8"/>
+  <polyline points="59,560.12 61,558.51 63,556.76 65,554.88 67,552.87 69,550.72 71,548.44 73,546.02 75,543.47 77,540.78 79,537.96 81,535.06 83,532.37 85,529.95 87,527.80 89,525.92 91,524.31 93,522.97 95,521.90 97,521.09 99,520.55 101,520.28 103,520.28 105,520.55 107,521.09 109,521.90 111,522.97 113,524.31 115,525.92 117,527.80 119,529.95 121,532.37 123,535.06 125,537.96 127,540.78 129,543.47 131,546.02 133,548.44 135,550.72 137,552.87 139,554.88 141,556.76 143,558.51 145,560.12 147,561.60 149,562.94 151,564.15 153,565.22 155,566.16 157,566.97 159,567.64 161,568.18 163,568.58 165,568.85 167,568.98 169,569.00 171,569.00 173,569.00 175,569.00 177,569.00 179,569.00 181,569.00 183,569.00 185,569.00 187,569.00 189,569.00 191,569.00 193,569.00 195,569.00 197,569.00 199,569.00 201,569.00 203,569.00 205,569.00 207,569.00 209,569.00 211,569.00 213,569.00 215,569.00 217,569.00 219,569.00 221,569.00 223,569.00 225,569.00 227,569.00 229,569.00 231,569.00 233,569.00 235,569.00" stroke="#3f82b7" stroke-width="3" fill="none"/>
+  <polyline points="59,569.00 61,569.00 63,569.00 65,569.00 67,569.00 69,569.00 71,569.00 73,569.00 75,569.00 77,569.00 79,569.00 81,568.98 83,568.85 85,568.58 87,568.18 89,567.64 91,566.97 93,566.16 95,565.22 97,564.15 99,562.94 101,561.60 103,560.12 105,558.51 107,556.76 109,554.88 111,552.87 113,550.72 115,548.44 117,546.02 119,543.47 121,540.78 123,537.96 125,535.06 127,532.37 129,529.95 131,527.80 133,525.92 135,524.31 137,522.97 139,521.90 141,521.09 143,520.55 145,520.28 147,520.28 149,520.55 151,521.09 153,521.90 155,522.97 157,524.31 159,525.92 161,527.80 163,529.95 165,532.37 167,535.06 169,537.96 171,540.78 173,543.47 175,546.02 177,548.44 179,550.72 181,552.87 183,554.88 185,556.76 187,558.51 189,560.12 191,561.60 193,562.94 195,564.15 197,565.22 199,566.16 201,566.97 203,567.64 205,568.18 207,568.58 209,568.85 211,568.98 213,569.00 215,569.00 217,569.00 219,569.00 221,569.00 223,569.00 225,569.00 227,569.00 229,569.00 231,569.00 233,569.00 235,569.00" stroke="#cf8524" stroke-width="3" fill="none"/>
+  <polyline points="59,569.00 61,569.00 63,569.00 65,569.00 67,569.00 69,569.00 71,569.00 73,569.00 75,569.00 77,569.00 79,569.00 81,569.00 83,569.00 85,569.00 87,569.00 89,569.00 91,569.00 93,569.00 95,569.00 97,569.00 99,569.00 101,569.00 103,569.00 105,569.00 107,569.00 109,569.00 111,569.00 113,569.00 115,569.00 117,569.00 119,569.00 121,569.00 123,569.00 125,568.98 127,568.85 129,568.58 131,568.18 133,567.64 135,566.97 137,566.16 139,565.22 141,564.15 143,562.94 145,561.60 147,560.12 149,558.51 151,556.76 153,554.88 155,552.87 157,550.72 159,548.44 161,546.02 163,543.47 165,540.78 167,537.96 169,535.06 171,532.37 173,529.95 175,527.80 177,525.92 179,524.31 181,522.97 183,521.90 185,521.09 187,520.55 189,520.28 191,520.28 193,520.55 195,521.09 197,521.90 199,522.97 201,524.31 203,525.92 205,527.80 207,529.95 209,532.37 211,535.06 213,537.96 215,540.78 217,543.47 219,546.02 221,548.44 223,550.72 225,552.87 227,554.88 229,556.76 231,558.51 233,560.12 235,561.60" stroke="#4d9865" stroke-width="3" fill="none"/>
+  <rect x="316" y="519" width="194" height="52" rx="7" fill="#555d66"/>
+  <text x="413" y="551" class="formula white">sigmoid(t / 2)</text>
+  <path d="M 147 598 L 147 626" class="flow"/>
+  <path d="M 413 598 L 413 626" class="flow"/>
+  <rect x="26" y="629" width="242" height="79" rx="8" fill="#3f82b7"/>
+  <text x="147" y="662.5" class="formula white">Embedding [N, H]</text>
+  <text x="147" y="687.5" class="small white">Sum projected modes</text>
+  <rect x="292" y="629" width="242" height="79" rx="8" fill="#398956"/>
+  <text x="413" y="662.5" class="formula white">Coordinates [N, d]</text>
+  <text x="413" y="687.5" class="small white">Input to each JTok layer</text>
+  <text x="280" y="748" class="small">The legacy embedding path can run without JTok.</text>
+  </g>
+
+  <!-- (b) Select spline surfaces -->
+  <g id="jtok-2" transform="translate(620 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(b) Select spline surfaces</text>
+  <text x="280" y="68" class="section">JTOK-M EXAMPLE  ·  FIVE EXPERTS  ·  TOP TWO</text>
+  <text x="280" y="103" class="bold">RMS-normalized router state → linear logits</text>
+  <rect x="59" y="126" width="74" height="73" fill="#e5eaee"/>
+  <rect x="59" y="193" width="74" height="6" fill="#aebbc8"/>
+  <text x="96" y="147" class="bold">0.10</text>
+  <text x="96" y="221" class="tiny">expert 0</text>
+  <rect x="151" y="126" width="74" height="73" fill="#e5eaee"/>
+  <rect x="151" y="154" width="74" height="45" fill="#eda336"/>
+  <text x="188" y="147" class="bold">0.75</text>
+  <text x="188" y="221" class="tiny">expert 1</text>
+  <rect x="243" y="126" width="74" height="73" fill="#e5eaee"/>
+  <rect x="243" y="178" width="74" height="21" fill="#aebbc8"/>
+  <text x="280" y="147" class="bold">0.35</text>
+  <text x="280" y="221" class="tiny">expert 2</text>
+  <rect x="335" y="126" width="74" height="73" fill="#e5eaee"/>
+  <rect x="335" y="169" width="74" height="30" fill="#eda336"/>
+  <text x="372" y="147" class="bold">0.50</text>
+  <text x="372" y="221" class="tiny">expert 3</text>
+  <rect x="427" y="126" width="74" height="73" fill="#e5eaee"/>
+  <rect x="427" y="181" width="74" height="18" fill="#aebbc8"/>
+  <text x="464" y="147" class="bold">0.30</text>
+  <text x="464" y="221" class="tiny">expert 4</text>
+  <path d="M 188 226 L 161 268" class="flow"/>
+  <path d="M 372 226 L 399 268" class="flow"/>
+  <text x="280" y="249" class="tiny">sigmoid scores</text>
+  <rect x="45" y="271" width="206" height="46" rx="7" fill="#f1dfbb"/>
+  <text x="148" y="300" class="formula">π₁ = 0.75 / 1.25</text>
+  <rect x="309" y="271" width="206" height="46" rx="7" fill="#f1dfbb"/>
+  <text x="412" y="300" class="formula">π₃ = 0.50 / 1.25</text>
+  <path d="M 148 319 L 148 348" class="flow"/>
+  <path d="M 412 319 L 412 348" class="flow"/>
+  <rect x="31" y="351" width="498" height="184" rx="9" class="outline"/>
+  <text x="280" y="380" class="section">PER SELECTED EXPERT e</text>
+  <text x="280" y="407" class="small">Quadratic splines → signed product modes mₑ</text>
+  <rect x="59" y="427" width="35" height="18" fill="#bd665c"/>
+  <rect x="97" y="427" width="35" height="18" fill="#bd665c"/>
+  <rect x="135" y="427" width="35" height="18" fill="#bd665c"/>
+  <rect x="173" y="427" width="35" height="18" fill="#bd665c"/>
+  <rect x="59" y="448" width="35" height="18" fill="#d89c94"/>
+  <rect x="97" y="448" width="35" height="18" fill="#d89c94"/>
+  <rect x="135" y="448" width="35" height="18" fill="#d89c94"/>
+  <rect x="173" y="448" width="35" height="18" fill="#d89c94"/>
+  <text x="134" y="492" class="small">2 routes × 4 modes</text>
+  <text x="134" y="515" class="tiny">saved [N, K, M]</text>
+  <path d="M 217 446 L 255 446" class="flow"/>
+  <rect x="258" y="418" width="249" height="77" rx="8" fill="#555d66"/>
+  <text x="382.5" y="450.5" class="formula white">uₑ = mₑ Wₑ + x Rₑ</text>
+  <text x="382.5" y="475.5" class="small white">x = seed coordinates</text>
+  <text x="382" y="516" class="tiny">surface width H</text>
+  <path d="M 280 537 L 280 566" class="flow"/>
+  <rect x="71" y="569" width="418" height="59" rx="7" fill="#555d66"/>
+  <text x="280" y="605.5" class="math white">u = 0.60 u₁ + 0.40 u₃</text>
+  <rect x="31" y="655" width="498" height="100" rx="9" class="frame"/>
+  <text x="280" y="683" class="section">PLAIN JTOK</text>
+  <text x="280" y="717" class="formula">One expert  ·  K = 1  ·  π₀ = 1</text>
+  <text x="280" y="742" class="small">The single surface bypasses the router.</text>
+  </g>
+
+  <!-- (c) Modulate and differentiate -->
+  <g id="jtok-3" transform="translate(1210 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(c) Modulate and differentiate</text>
+  <text x="280" y="68" class="section">TWO UPDATE RULES  ·  ONE SEED GRADIENT</text>
+  <rect x="76" y="100" width="408" height="76" rx="8" fill="#555d66"/>
+  <text x="280" y="132" class="math white">n = u / (‖u‖₂ + ε)</text>
+  <text x="280" y="157" class="small white">Scaled FP32 norm of the mixed surface</text>
+  <path d="M 206 178 L 144 218" class="flow"/>
+  <path d="M 354 178 L 416 218" class="flow"/>
+  <rect x="26" y="221" width="242" height="84" rx="8" fill="#e0f0e5"/>
+  <text x="147" y="257" class="formula">Δ ⊙ (1 + s ⊙ n)</text>
+  <text x="147" y="282" class="bold">JTok gate</text>
+  <rect x="292" y="221" width="242" height="84" rx="8" fill="#e0f0e5"/>
+  <text x="413" y="257" class="formula">Δ + λ s ⊙ n</text>
+  <text x="413" y="282" class="bold">JTok-M residual</text>
+  <text x="280" y="337" class="small">Invalid rows pass Δ through unchanged.</text>
+  <rect x="29" y="368" width="502" height="118" rx="9" class="outline"/>
+  <text x="280" y="397" class="section">ROUTED BACKWARD  ·  G = ∂ℓ / ∂u</text>
+  <text x="169" y="432" class="math">duₑ = πₑ G</text>
+  <path d="M 280 410 V 440" stroke="#aebbc8" stroke-width="2"/>
+  <text x="391" y="432" class="math">dπₑ = ⟨G, uₑ⟩</text>
+  <text x="280" y="464" class="small">The selected weights carry gradients to the router.</text>
+  <path d="M 414 488 L 414 519" class="flow"/>
+  <rect x="26" y="522" width="242" height="53" rx="7" fill="#8a729a"/>
+  <text x="147" y="554.5" class="label white">dz from embedding</text>
+  <rect x="292" y="522" width="242" height="53" rx="7" fill="#8a729a"/>
+  <text x="413" y="554.5" class="label white">dz through bridge</text>
+  <path d="M 147 577 L 210 606" class="flow"/>
+  <path d="M 413 577 L 350 606" class="flow"/>
+  <rect x="82" y="609" width="396" height="48" rx="7" fill="#555d66"/>
+  <text x="280" y="639" class="label white">Add once, scatter to codebooks</text>
+  <text x="280" y="696" class="section">OPT-IN BACKWARD EXPERIMENTS</text>
+  <text x="280" y="723" class="small">Sparse updates or compact splines</text>
+  <text x="280" y="748" class="small">Split projection  ·  factored route gradients</text>
+  </g>
+
+  <!-- Legend -->
+  <rect x="30" y="916" width="1740" height="60" rx="10" fill="#f4f6f7" stroke="#dce2e6"/>
+  <rect x="55" y="936" width="25" height="20" fill="#3f82b7"/>
+  <text x="90" y="952" class="small" style="text-anchor:start">codebook row</text>
+  <rect x="252" y="936" width="25" height="20" fill="#eda336"/>
+  <text x="287" y="952" class="small" style="text-anchor:start">active route</text>
+  <rect x="425" y="936" width="25" height="20" fill="#bd665c"/>
+  <text x="460" y="952" class="small" style="text-anchor:start">saved modes</text>
+  <rect x="607" y="936" width="25" height="20" fill="#8a729a"/>
+  <text x="642" y="952" class="small" style="text-anchor:start">gradient</text>
+  <text x="1740" y="952" class="small" style="text-anchor:end">N tokens  ·  d seed features  ·  H hidden features  ·  E experts  ·  K selected routes  ·  M product modes</text>
+</svg>

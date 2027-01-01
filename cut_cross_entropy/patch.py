@@ -8,6 +8,8 @@ from typing import Literal, Optional
 
 import torch
 
+from cut_cross_entropy.training_notices import _announce
+
 PatchTrainingPhase = Literal["patch", "token"]
 
 
@@ -138,6 +140,8 @@ class PatchTrainingSchedule:
         object.__setattr__(self, "patch_training_steps", patch_training_steps)
         object.__setattr__(self, "patch_size", patch_size)
         object.__setattr__(self, "ignore_index", ignore_index)
+        if patch_training_steps and patch_size > 1:
+            _announce("patch_schedule")
 
     def phase(self, global_step: int) -> PatchTrainingPhase:
         """Select the next update from the completed optimizer-update count."""

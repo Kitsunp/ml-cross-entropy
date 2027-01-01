@@ -5,6 +5,11 @@ dense Torch reference and the external Triton kernel.  ``torch.compile`` is
 local to the selected process and uses ``mode="max-autotune"``; no global
 Inductor policy, optimizer setting, or model configuration is changed.
 
+The default signal fixture generates direct spline coefficients near one.
+Use --fixture legacy to reproduce the old zero-centered inputs. At d_seed=128
+their product can underflow even when the residual path keeps the loss finite.
+Gradient health describes the last timed backward. Inference has no such check.
+
 Examples (run in the existing CUDA environment)::
 
     python benchmark/leviathan_jtok.py --variant jtokm --backend torch --compiled
@@ -31,6 +36,11 @@ import torch
 from torch import nn
 
 from cut_cross_entropy.leviathan import jtok_apply, jtokm_apply
+
+if __package__:
+    from .jtok_fixture import direct_coefficients, gradient_health
+else:
+    from jtok_fixture import direct_coefficients, gradient_health
 
 SEED = 1729
 COMPILE_MODE = "max-autotune"
@@ -103,6 +113,7 @@ class JTokBlock(nn.Module):
         backend: str,
         num_layers: int,
         dtype: torch.dtype,
+        fixture: str = "signal",
     ) -> None:
         super().__init__()
         self.variant = variant
@@ -114,7 +125,7 @@ class JTokBlock(nn.Module):
         self.proj = nn.Linear(hidden, hidden, bias=False, dtype=dtype)
         surface_experts = experts if self.mixture else 1
         self.spline_coeff = nn.Parameter(
-            torch.randn(surface_experts, modes, d_seed, knots, dtype=dtype) * 0.15
+            direct_coefficients(surface_experts, modes, d_seed, knots, dtype, fixture)
         )
         self.W_out = nn.Parameter(
             torch.randn(surface_experts, modes, hidden, dtype=dtype) * 0.2
@@ -194,6 +205,7 @@ class JTokStack(nn.Module):
         variant: str,
         backend: str,
         dtype: torch.dtype,
+        fixture: str = "signal",
     ) -> None:
         super().__init__()
         self.layers = nn.ModuleList(
@@ -208,6 +220,7 @@ class JTokStack(nn.Module):
                 backend=backend,
                 num_layers=layers,
                 dtype=dtype,
+                fixture=fixture,
             )
             for _ in range(layers)
         )
@@ -266,6 +279,7 @@ def _make_model(args: argparse.Namespace, backend: str) -> JTokStack:
         variant=args.variant,
         backend=backend,
         dtype=args.dtype,
+        fixture=args.fixture,
     ).cuda().train(args.mode == "training")
 
 
@@ -550,24 +564,25 @@ def _run_backend(args: argparse.Namespace, backend: str) -> dict[str, Any]:
         total_ms.append(total)
         losses.append(float(loss.cpu()))
 
-    trace = None
-    if args.profile:
-        trace = _profile_once(
-            callable_model,
-            model,
-            inputs,
-            args=args,
-            optimizer=optimizer,
-            output_path=args.profile_dir / f"{args.variant}_{backend}_{args.mode}.json.gz",
-        )
+    # The optional profiler performs one more backward. Inspect the measured step first.
+    peak_allocated = torch.cuda.max_memory_allocated()
+    peak_reserved = torch.cuda.max_memory_reserved()
+    health = gradient_health(model, inputs[2])
 
     def scalar(name: str) -> float | None:
         if last_stats is None or name not in last_stats:
             return None
         return float(last_stats[name].detach().float().cpu())
 
-    return {
+    report = {
         "backend": backend,
+        "fixture": args.fixture,
+        "gradient_health": health,
+        "timing_scope": (
+            "inference_only" if args.mode == "inference"
+            else "training" if health["status"] == "active"
+            else "diagnostic_only"
+        ),
         "compiled": args.compiled,
         "compile_mode": COMPILE_MODE if args.compiled else None,
         "mode": args.mode,
@@ -593,14 +608,10 @@ def _run_backend(args: argparse.Namespace, backend: str) -> dict[str, Any]:
         "memory": {
             "baseline_allocated_bytes": baseline_allocated,
             "baseline_reserved_bytes": baseline_reserved,
-            "incremental_peak_allocated_bytes": (
-                torch.cuda.max_memory_allocated() - baseline_allocated
-            ),
-            "incremental_peak_reserved_bytes": (
-                torch.cuda.max_memory_reserved() - baseline_reserved
-            ),
-            "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
-            "peak_reserved_bytes": torch.cuda.max_memory_reserved(),
+            "incremental_peak_allocated_bytes": peak_allocated - baseline_allocated,
+            "incremental_peak_reserved_bytes": peak_reserved - baseline_reserved,
+            "peak_allocated_bytes": peak_allocated,
+            "peak_reserved_bytes": peak_reserved,
             "cold_peak_allocated_bytes": cold_peak_allocated,
             "cold_peak_reserved_bytes": cold_peak_reserved,
         },
@@ -614,15 +625,29 @@ def _run_backend(args: argparse.Namespace, backend: str) -> dict[str, Any]:
             "min_load": scalar("min_load"),
             "invalid_fraction": scalar("invalid_fraction"),
         },
-        "profile": trace,
+        "profile": None,
         "dynamo_counters": _dynamo_counters(),
         "cuda_device": torch.cuda.get_device_name(0),
         "capability": list(torch.cuda.get_device_capability(0)),
     }
+    if args.profile:
+        report["profile"] = _profile_once(
+            callable_model,
+            model,
+            inputs,
+            args=args,
+            optimizer=optimizer,
+            output_path=args.profile_dir / f"{args.variant}_{backend}_{args.mode}.json.gz",
+        )
+    return report
 
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--fixture", choices=("signal", "legacy"), default="signal",
+        help="Initialize direct spline coefficients near one or replay zero-centered inputs.",
+    )
     parser.add_argument("--variant", choices=("jtok", "jtokm"), default="jtokm")
     parser.add_argument("--backend", choices=("torch", "triton", "both"), default="both")
     parser.add_argument("--mode", choices=("inference", "training"), default="training")
@@ -674,6 +699,7 @@ def main() -> None:
         results.append(_run_backend(args, backend))
     report: dict[str, Any] = {
         "seed": args.seed,
+        "fixture": args.fixture,
         "torch": torch.__version__,
         "cuda_runtime": torch.version.cuda,
         "triton": getattr(__import__("triton"), "__version__", None),

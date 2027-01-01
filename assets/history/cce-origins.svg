@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 806" width="1360" height="806" role="img" aria-labelledby="cce-origins-title cce-origins-desc">
+<title id="cce-origins-title">From tiled loss to compiled training</title>
+<desc id="cce-origins-desc">51 commits · 46 on main · 5 on side branches. Each row is a topic. Positions 1 to 51 follow reverse topological order. Circles belong to main and diamonds mark side branches. The accompanying tables describe every commit.</desc>
+<style>
+  .heading { font: 700 34px Georgia, serif; fill: #222a31; }
+  .topic { font: 700 24px Georgia, serif; fill: #273542; }
+  .body { font: 18px Arial, sans-serif; fill: #445463; }
+  .axis { font: 700 16px Arial, sans-serif; fill: #526373; }
+  .label { font: 700 16px Arial, sans-serif; fill: #1468af; letter-spacing: 1px; }
+</style>
+<rect width="1360" height="806" fill="#fff"/>
+<text x="32" y="34" class="label" text-anchor="start">COMMIT HISTORY    /    01</text>
+<text x="32" y="81" class="heading" text-anchor="start">From tiled loss to compiled training</text>
+<text x="32" y="121" class="body" text-anchor="start">51 commits · 46 on main · 5 on side branches</text>
+<text x="660" y="34" class="axis" text-anchor="start">COMMIT POSITION</text>
+<circle cx="1056" cy="28" r="5" fill="#1468af"/>
+<text x="1071" y="34" class="body" text-anchor="start">Main</text>
+<path d="M1167,22 l6,6 -6,6 -6,-6 Z" fill="#495866"/>
+<text x="1182" y="34" class="body" text-anchor="start">Side branch</text>
+<path d="M32 152 H1328" stroke="#91a4b6"/>
+<text x="660" y="125" class="axis" text-anchor="middle">1</text>
+<path d="M660 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="777" y="125" class="axis" text-anchor="middle">10</text>
+<path d="M777 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="907" y="125" class="axis" text-anchor="middle">20</text>
+<path d="M907 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1037" y="125" class="axis" text-anchor="middle">30</text>
+<path d="M1037 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1167" y="125" class="axis" text-anchor="middle">40</text>
+<path d="M1167 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1310" y="125" class="axis" text-anchor="middle">51</text>
+<path d="M1310 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<g id="cce-origins-cce-foundations">
+<text x="32" y="191" class="topic" text-anchor="start">Tiled cross-entropy</text>
+<text x="32" y="219" class="body" text-anchor="start">Compute the target score and normalizer in tiles.</text>
+<path d="M32 242 H1328" stroke="#dbe3ea"/>
+<path d="M646 197 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="cce-origins-af5f96a78c0352b5c9ece87a4daae9bfb9e97a22"><title>1 · af5f96a · Introduce tiled CCE, indexed target scores, backward kernels and a PyTorch reference.</title><circle cx="660" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-e43af99cb21ea27e4afe0c90c04e66f9abfd47c6"><title>2 · e43af99 · Point the README and bibliography to the original CCE preprint.</title><circle cx="673" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-9c297c905f55b73594b5d650722d1e78183b77bd"><title>3 · 9c297c9 · Tighten the automatic filter threshold from machine epsilon/8 to epsilon/32.</title><circle cx="686" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-1f3ebdb20653a26598a2722acd21e9b1528608c3"><title>4 · 1f3ebdb · Apply Triton JIT, heuristics and autotuning explicitly after kernel definitions.</title><circle cx="699" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-76f350d603ced61ed7388e9a51ceeba78639d1e6"><title>5 · 76f350d · Introduce cce_exact with filtering disabled and compensated gradient summation.</title><circle cx="712" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-ccf4551a13e1a3453263368e41abaf96d347529c"><title>6 · ccf4551 · Support classifier bias in target scores, normalization and gradient computation.</title><circle cx="725" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-aa05fecac02ba36b841220b224c93424a5e04d25"><title>7 · aa05fec · Generalize next-token alignment to bounded integer shifts, including unreduced losses.</title><circle cx="738" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-24fbe4b5dab9a6c250a014573613c1890190536c"><title>8 · 24fbe4b · Separate embedding and classifier precision and filtering options, adding Qwen2 support.</title><circle cx="751" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-87a86aba72cfd2f0d8abecaf81c13c4528ea07d8"><title>9 · 87a86ab · Replace structural pattern matching to support Python 3.9.</title><circle cx="764" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-eef8c65a81199e6da9098e4951ef5a7cb672ace5"><title>10 · eef8c65 · Identify unsupported DTensor arguments and explain how to unshard them.</title><circle cx="777" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-bad6f7b49c75fdec69471abb71b4cddd0f0c6438"><title>11 · bad6f7b · Use 64-bit offsets for large tensors in forward and backward kernels.</title><circle cx="790" cy="197" r="5" fill="#1468af"/></g>
+<g id="cce-origins-058369b06bc0c465fbf0ac372c3a8e18d62df52f"><title>12 · 058369b · Document preset tradeoffs and move setuptools into test dependencies.</title><circle cx="803" cy="197" r="5" fill="#1468af"/></g>
+</g>
+<g id="cce-origins-vocab-parallel">
+<text x="32" y="281" class="topic" text-anchor="start">Sharding and precision</text>
+<text x="32" y="309" class="body" text-anchor="start">Synchronize embedding gradients across shards.</text>
+<path d="M32 332 H1328" stroke="#dbe3ea"/>
+<path d="M646 287 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="cce-origins-498c3ce6240b8ef11448dc6d2fb70aaece8375f0"><title>13 · 498c3ce · Combine local log-sum-exp and target contributions across vocabulary shards.</title><circle cx="816" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-b616b222976b235647790a16d0388338b9e18941"><title>14 · b616b22 · All-reduce embedding gradients in FP32 by default, with an opt-out.</title><circle cx="829" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-a777123d4749709bbeae2439e7a7e5d44d3f29d0"><title>15 · a777123 · Return optional per-token log-sum-exp and propagate its upstream gradient.</title><circle cx="842" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-390ba218df401b08a3c1a75bfbbd8b04974f0aa7"><title>16 · 390ba21 · Allow FP32 backward on Triton 3.2+ with explicit dot-product precision.</title><circle cx="855" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-a16b7b4972ff46371dca8c7a21f462b2316e2e69"><title>17 · a16b7b4 · Apply CUDA autocast while preserving which input gradients are required.</title><circle cx="868" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-d42911f9b1a1f98289bb601c35c8151562603d74"><title>18 · d42911f · Track original tensor dtypes and resolve filtering from the autocast dtype.</title><circle cx="881" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-ef50f7817fb2fd027687043848f10263e44fb4a8"><title>19 · ef50f78 · Guard empty mean-gradient scaling and forward Gemma2 logit softcapping.</title><circle cx="894" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-b19a424ed30a05b8261cfa84d83b2601a9454c67"><title>20 · b19a424 · Add bias once across hidden tiles and select FP32 launch settings.</title><circle cx="907" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-c0b5f0936b751356796f6ee55c3e41a2e74d0c4c"><title>21 · c0b5f09 · Extract target logits during normalization and gather FSDP2 classifier parameters.</title><circle cx="920" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-6977bd28f8c1e612ccee320e31b2a6df9854e57e"><title>22 · 6977bd2 · Trigger the compatibility warning directly from the installed Triton 3.2 version.</title><circle cx="933" cy="287" r="5" fill="#1468af"/></g>
+<g id="cce-origins-b7a02791b234e187b524fb1dba6a812d521b203a"><title>23 · b7a0279 · Update the package version to 25.9.3 without changing kernels.</title><circle cx="946" cy="287" r="5" fill="#1468af"/></g>
+</g>
+<g id="cce-origins-training-objectives">
+<text x="32" y="371" class="topic" text-anchor="start">MiLe, μ-loss and MEAP</text>
+<text x="32" y="399" class="body" text-anchor="start">Separate token weighting, regularization and masking.</text>
+<path d="M32 422 H1328" stroke="#dbe3ea"/>
+<path d="M646 377 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="cce-origins-967259c635e2a6f268c57bd55c4729ea6ae19d98"><title>24 · 967259c · Add entropy weighting, classifier mean regularization and seeded MEAP input masking.</title><circle cx="959" cy="377" r="5" fill="#1468af"/></g>
+<g id="cce-origins-e1148902cb2d0d40931e93be5838bb8bb4112508"><title>25 · e114890 · Update installation commands to select the maintained Kitsunp fork.</title><circle cx="972" cy="377" r="5" fill="#1468af"/></g>
+<g id="cce-origins-03fdd6fb634ddb59dcf0cb52079f93be5638f1e0"><title>26 · 03fdd6f · Merge PR #1 with the three optional training extensions.</title><circle cx="985" cy="377" r="5" fill="#1468af"/></g>
+<g id="cce-origins-4ea0cf02a8a2eb712dfa965576e3a0bfe623ee55"><title>27 · 4ea0cf0 · Fuse MiLe weight normalization and token loss calculation in Triton.</title><circle cx="998" cy="377" r="5" fill="#1468af"/></g>
+<g id="cce-origins-704e55c33b2e2d2e408299defd8ae8cee6cad540"><title>28 · 704e55c · Merge PR #2 with fused MiLe kernels and algorithm diagrams.</title><circle cx="1011" cy="377" r="5" fill="#1468af"/></g>
+<g id="cce-origins-9237b768416172c8ecba415f189794cd6948f235"><title>29 · 9237b76 · Expose detached loss components and optional MEAP eligibility and masking counts.</title><circle cx="1024" cy="377" r="5" fill="#1468af"/></g>
+<g id="cce-origins-e39884a59894ef772c85281eb3f484fa83223d63"><title>33 · e39884a · Merge PR #3 with diagnostic outputs for training and masking.</title><circle cx="1076" cy="377" r="5" fill="#1468af"/></g>
+</g>
+<g id="cce-origins-gradient-accumulation">
+<text x="32" y="461" class="topic" text-anchor="start">Scaled FP16 gradients</text>
+<text x="32" y="489" class="body" text-anchor="start">Add the μ correction after unscaling the gradient.</text>
+<path d="M32 512 H1328" stroke="#dbe3ea"/>
+<path d="M646 467 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="cce-origins-eab40c9fb2296d282a72f76d155c59c215e5cd44"><title>30 · eab40c9 · Guard scaled FP16 accumulation for BF16 inputs and add the Split-V forward implementation.</title><circle cx="1037" cy="467" r="5" fill="#1468af"/></g>
+<g id="cce-origins-709d934e19ff717d0ed018d5cefa7d54f45006f2"><title>31 · 709d934 · Clarify legacy Kahan preset names and repair GitHub equation rendering.</title><circle cx="1050" cy="467" r="5" fill="#1468af"/></g>
+<g id="cce-origins-c8d3dd342237c416623a7f566c387620851f81b2"><title>34 · c8d3dd3 · Merge PR #4 with guarded mixed accumulation and precision documentation.</title><circle cx="1089" cy="467" r="5" fill="#1468af"/></g>
+<g id="cce-origins-ea8d4dd97f429413253f9e75e20f5f03230dbf6c"><title>35 · ea8d4dd · Protect a leading plus sign in the online moment update equation.</title><circle cx="1102" cy="467" r="5" fill="#1468af"/></g>
+<g id="cce-origins-e1c3045b8ff1fb7e3f4e92c49fde092390071288"><title>36 · e1c3045 · Add the μ-loss gradient while unscaling and casting the classifier gradient.</title><circle cx="1115" cy="467" r="5" fill="#1468af"/></g>
+<g id="cce-origins-3d14a2354b81d682c08be355cef011fd82786ac7"><title>37 · 3d14a23 · Merge PR #5 with the fused classifier gradient conversion.</title><circle cx="1128" cy="467" r="5" fill="#1468af"/></g>
+<g id="cce-origins-af5e64eb940762c5ddb133d484810b3b3519e12e"><title>38 · af5e64e · Restrict automatic FP16 dispatch to compute capability majors 10 and 12.</title><circle cx="1141" cy="467" r="5" fill="#1468af"/></g>
+<g id="cce-origins-fd4b348060e20b02225a9a3754b63bda3bed6b3c"><title>39 · fd4b348 · Merge PR #6 extending guarded dispatch to Blackwell CC10 devices.</title><circle cx="1154" cy="467" r="5" fill="#1468af"/></g>
+</g>
+<g id="cce-origins-equation-fix">
+<text x="32" y="551" class="topic" text-anchor="start">Equivalent equation fix</text>
+<text x="32" y="579" class="body" text-anchor="start">Two histories produce the same equation and tree.</text>
+<path d="M32 602 H1328" stroke="#dbe3ea"/>
+<path d="M646 557 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="cce-origins-224fc4e785a59f3c6e9c960187b8d5450d0b1920"><title>32 · 224fc4e · Escape the same leading plus sign as the main branch fix.</title><path d="M1063,551 l6,6 -6,6 -6,-6 Z" fill="#495866"/></g>
+</g>
+<g id="cce-origins-split-v">
+<text x="32" y="641" class="topic" text-anchor="start">Split-V experiment</text>
+<text x="32" y="669" class="body" text-anchor="start">Use locks when the selector finds fewer than two splits.</text>
+<path d="M32 692 H1328" stroke="#dbe3ea"/>
+<path d="M646 647 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="cce-origins-f2ae099d42752ef6ec7888a3879cb4f14888ea41"><title>40 · f2ae099 · Make staged forward reduction opt-in and bound vocabulary split selection.</title><path d="M1167,641 l6,6 -6,6 -6,-6 Z" fill="#495866"/></g>
+<g id="cce-origins-a423202ebff95aa15e481c138f47523e55c9f7e0"><title>41 · a423202 · Document the unvalidated CC10 compatibility profile and single-split sentinel.</title><path d="M1180,641 l6,6 -6,6 -6,-6 Z" fill="#495866"/></g>
+<g id="cce-origins-7b10a83c6b99ad17ecd71caa2d90ad0bcad3cbc7"><title>42 · 7b10a83 · Route unsupported requests to locks and reject direct single-split launches.</title><path d="M1193,641 l6,6 -6,6 -6,-6 Z" fill="#495866"/></g>
+<g id="cce-origins-e3fcb94b6acf056fb0226bbea99b6421f637ce62"><title>43 · e3fcb94 · Explain the lock fallback for explicit split requests in the README.</title><path d="M1206,641 l6,6 -6,6 -6,-6 Z" fill="#495866"/></g>
+</g>
+<g id="cce-origins-compiler-boundary">
+<text x="32" y="731" class="topic" text-anchor="start">Compiled CCE and MEAP</text>
+<text x="32" y="759" class="body" text-anchor="start">Carry the autocast dtype through the backward pass.</text>
+<path d="M32 782 H1328" stroke="#dbe3ea"/>
+<path d="M646 737 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="cce-origins-a963034e6d47324dee5224707368c239fe2ccba7"><title>44 · a963034 · Accept device-scalar integer seeds for Triton MEAP without Python specialization.</title><circle cx="1219" cy="737" r="5" fill="#1468af"/></g>
+<g id="cce-origins-2ef68ed9046bf8d4a82ed97200b18cb9e88e1282"><title>45 · 2ef68ed · Merge PR #8 with dynamic MEAP seeds and input validation.</title><circle cx="1232" cy="737" r="5" fill="#1468af"/></g>
+<g id="cce-origins-16c5036ba606c7510cbb668f9b0e1a95ca4478eb"><title>46 · 16c5036 · Register compiled CCE operators and tune backward tiles for limited shared memory.</title><circle cx="1245" cy="737" r="5" fill="#1468af"/></g>
+<g id="cce-origins-9289ef35cfe6811730ec7c4d769d1ceebb0427e1"><title>47 · 9289ef3 · Fold high int64 seed bits into the 32-bit MEAP seed.</title><circle cx="1258" cy="737" r="5" fill="#1468af"/></g>
+<g id="cce-origins-9a4d9abd48163546e5ff16228769fb98a734c505"><title>48 · 9a4d9ab · Align eager validation, fake gradient layouts and compile-time filtering precision.</title><circle cx="1271" cy="737" r="5" fill="#1468af"/></g>
+<g id="cce-origins-f4bd65b6c975675b11784035f747fe14085235ff"><title>49 · f4bd65b · Merge PR #9 with compiler support and extended seed handling.</title><circle cx="1284" cy="737" r="5" fill="#1468af"/></g>
+<g id="cce-origins-4af460759014f8b9c9eb45afc84ca3ab279c50f4"><title>50 · 4af4607 · Restore autocast in compiled forward and backward for FP32 storage inputs.</title><circle cx="1297" cy="737" r="5" fill="#1468af"/></g>
+<g id="cce-origins-fd79bef2421aaac93a38536ae164fdfa644f99b1"><title>51 · fd79bef · Merge PR #10 preserving half-precision compute over FP32 inputs under autocast.</title><circle cx="1310" cy="737" r="5" fill="#1468af"/></g>
+</g>
+</svg>

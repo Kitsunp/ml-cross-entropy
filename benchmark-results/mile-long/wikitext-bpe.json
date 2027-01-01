@@ -1,0 +1,35 @@
+{
+  "fit_rows": 100000,
+  "format": "uint16-le",
+  "requested_rows": 100000,
+  "tokenizer": {
+    "bytes": 229992,
+    "sha256": "283714626f0f202dadfd67de246bf60d9d2a7bcae2907c96445e9b27b232a542"
+  },
+  "train": {
+    "bytes": 135406406,
+    "parquet_bytes": 156987808,
+    "parquet_sha256": "74da360f23826045b3e6ac6375411fdb15f003030aa74f2596ed08b857cb9212",
+    "rows": 900675,
+    "sha256": "e5bd8955db418f869160c9f39d1cd7cced7366c114ce45124f3c86543b2d2b86",
+    "text_bytes": 269630498,
+    "text_sha256": "f7d2398751239137ec73e21220c303d50d01de71347341518158a05eaf483ffc",
+    "tokens": 67703203
+  },
+  "valid": {
+    "bytes": 565622,
+    "parquet_bytes": 657209,
+    "parquet_sha256": "204929b7ff9d6184953f867dedb860e40aa69c078fc1e54b3baaa8fb28511c4c",
+    "rows": 3760,
+    "sha256": "5600c8b03a8e18d02cd8f32eb917c709b4535d1f3b0f78788071965cfebfb1e8",
+    "text_bytes": 1144248,
+    "text_sha256": "8ef749789ca0693435d20b3f81d5638c19edcebc5a68586dcf09bdf47ef9542f",
+    "tokens": 282811
+  },
+  "versions": {
+    "pyarrow": "24.0.0",
+    "python": "3.14.4",
+    "tokenizers": "0.23.1"
+  },
+  "vocab": 8192
+}

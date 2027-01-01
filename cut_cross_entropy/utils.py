@@ -33,26 +33,26 @@ def _build_flat_valids(
     shift: int,
     vocab_size: int | None = None,
 ) -> torch.Tensor | None:
-    if shift != 0:
-        targets = targets[..., shift:]
+    """Return logical input offsets for the valid next-token targets.
+
+    Mask each sequence's prefix *before* flattening. This avoids constructing
+    a [valid, ndim] coordinate matrix and reducing its columns. Dtype follows
+    the largest possible flattened target offset, including the shift.
+    """
+    if vocab_size is None:
+        valid_mask = targets != ignore_index
     else:
-        targets = targets.flatten()
-
-    valid_mask = targets != ignore_index
-    if vocab_size is not None:
-        valid_mask &= (targets >= 0) & (targets < vocab_size)
-    valids = valid_mask.nonzero().to(torch.int32)
-
-    if shift == 0:
-        assert valids.size(1) == 1
-        return valids.squeeze(1) if valids.numel() != targets.numel() else None
-
-    for i in range(targets.ndim - 1):
-        valids[:, i] *= targets.stride(i)
-
-    assert targets.stride(-1) == 1
-
-    return valids.sum(1)
+        valid_mask = (targets >= 0) & (targets < vocab_size)
+        if 0 <= ignore_index < vocab_size:
+            valid_mask &= targets != ignore_index
+    if shift:
+        valid_mask[..., :shift] = False
+    offsets = valid_mask.reshape(-1).nonzero().flatten()
+    if not shift and offsets.numel() == targets.numel():
+        return None
+    if targets.numel() <= 2**31:
+        offsets = offsets.to(torch.int32)
+    return offsets.sub_(shift) if shift else offsets
 
 
 def handle_reduction_none(
@@ -79,10 +79,11 @@ def compute_z_loss(
 
     Specifically it computes z_loss = mean(||lse||_2^2).
 
-    Providing the targets/shift/ignore index is used to mask out the loss for ignored tokens.
+    With targets, exclude the shifted positions equal to ``ignore_index``.
+    The masked mean returns differentiable zero when every target is ignored.
+    Map any other invalid class IDs to ``ignore_index`` before calling this
+    helper, which has no vocabulary-size argument.
     """
-
-    z_loss = lse.pow(2)
 
     if targets is not None:
         shift = int(shift)
@@ -90,12 +91,14 @@ def compute_z_loss(
             targets = targets[..., shift:]
 
         is_not_ignore_index = targets != ignore_index
-
-        z_loss = torch.where(is_not_ignore_index, z_loss, 0.0)
-
+        # Mask before squaring so a nonfinite ignored value cannot enter the VJP.
+        lse = torch.where(is_not_ignore_index, lse, 0.0)
         if reduction == "mean":
-            z_loss *= z_loss.numel() / is_not_ignore_index.count_nonzero().type_as(z_loss)
+            count = is_not_ignore_index.count_nonzero().clamp_min(1)
+            values = lse.float() if lse.dtype in (torch.float16, torch.bfloat16) else lse
+            return (values.square().sum() / count).to(lse.dtype)
 
+    z_loss = lse.pow(2)
     if reduction == "mean":
         z_loss = z_loss.mean()
     elif reduction == "sum":

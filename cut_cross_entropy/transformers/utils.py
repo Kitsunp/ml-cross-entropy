@@ -7,6 +7,7 @@ import transformers
 
 from cut_cross_entropy import linear_cross_entropy
 from cut_cross_entropy.cce_utils import CCEPreset
+from cut_cross_entropy.constants import IGNORE_INDEX
 
 TransformersModelT = TypeVar("TransformersModelT", bound=transformers.PreTrainedModel)
 
@@ -69,6 +70,7 @@ def apply_lce(
         c,
         labels.to(e.device),
         bias=bias,
+        ignore_index=loss_kwargs.get("ignore_index", IGNORE_INDEX),
         shift=True,
         softcap=softcap,
         **cce_kwargs,

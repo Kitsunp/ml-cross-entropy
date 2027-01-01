@@ -1,0 +1,266 @@
+{
+  "base": "d8905f3dc69952880c9bd159952be109b72d85a7",
+  "tip": "bccba27b14ee80a87dbe53aea4e9fcd924b7515a",
+  "topics": [
+    {
+      "key": "cce",
+      "title": "Tiled loss and memory",
+      "caption": "Protect partial sums and reuse spent buffers",
+      "summary": "The vocabulary tiles still feed compact row statistics. The changes concern reduction order, the layout of valid rows, the final cast and gradients entering from other objectives.",
+      "references": [
+        "cce",
+        "mu",
+        "copy"
+      ]
+    },
+    {
+      "key": "mile",
+      "title": "Weights and calibration",
+      "caption": "From entropy to the probability of the target",
+      "summary": "The entropy path, target residuals and their controls are separate policies. Changes to a research script leave the default loss unchanged.",
+      "references": [
+        "mile",
+        "residual"
+      ]
+    },
+    {
+      "key": "measure",
+      "title": "Training evidence",
+      "caption": "Pair the same windows and keep failed trials",
+      "summary": "Seeds, sampling plans and independently fitted temperatures identify which comparisons are valid. Evaluation always uses ordinary held-out cross-entropy.",
+      "references": [
+        "metrics",
+        "residual"
+      ]
+    },
+    {
+      "key": "lev",
+      "title": "Leviathan",
+      "caption": "Check the axes, saved tensors and product zeros",
+      "summary": "The backbone gets a generated vector for each ID. A square checkpoint exposed an ambiguous transpose. A separate probe isolates the derivative at an exact zero.",
+      "references": [
+        "leviathan",
+        "leviathan-execution",
+        "leviathan-backward"
+      ]
+    },
+    {
+      "key": "jtok",
+      "title": "JTok and model integration",
+      "caption": "Follow gradients through masks and adapters",
+      "summary": "The continuous operators use direct spline coefficients. Their tests now exercise the spline branch, identity paths and incoming gradient layouts.",
+      "references": [
+        "jtok",
+        "repo-grape",
+        "polynorm"
+      ]
+    },
+    {
+      "key": "docs",
+      "title": "Architecture and sources",
+      "caption": "Separate local changes from published recipes",
+      "summary": "The figures use small examples. The operator audits and experiment register keep the assumptions and longer derivations beside the code.",
+      "references": [
+        "training",
+        "compilation"
+      ]
+    }
+  ],
+  "commits": [
+    [
+      "158c194f71ca95e095a68d386412a6875f7b4221",
+      "cce",
+      "Synchronize tile stores before releasing the forward reduction lock."
+    ],
+    [
+      "d25b0cf20188f4886961d4548cb2b8589fa0c9ae",
+      "mile",
+      "Stabilize entropy and patch reductions. Add a per-group effective sample size floor."
+    ],
+    [
+      "190ce16266e99b21b2fab01a2e53e48066d0480f",
+      "measure",
+      "Check large counts and compare byte-level training with paired seeds."
+    ],
+    [
+      "f02c625e9f637068b8a660e25fcbdc6d4dc77b47",
+      "docs",
+      "Trace one prediction through training and map 145 upstream commits."
+    ],
+    [
+      "73a6965e3ee83794d5fa7e704e52e23ada4913af",
+      "cce",
+      "Preserve independent partition gradients, unequal shards, mixed copy targets and pooled evaluation."
+    ],
+    [
+      "d0d443efc3771463d55db2eb81e952b613ef99e0",
+      "docs",
+      "Trace token 27 through Leviathan and compare the operators with their source papers."
+    ],
+    [
+      "5402520f651f451ca04d37cffd5548e8aa708d95",
+      "mile",
+      "Freeze the native byte confirmation and give each hypothesis an identifier."
+    ],
+    [
+      "c514ca767e81d21831a9f4e3a8ef7c1116d1932c",
+      "mile",
+      "Fuse F2 and R2 as optional rules. Correct gradients of strided labels under compilation."
+    ],
+    [
+      "a861879390864160a2c79a9cbe357820ac277a93",
+      "lev",
+      "Keep token-first product modes when the token and head counts are equal."
+    ],
+    [
+      "b9cd36d761a2d670ceab8da534de65e118ccb3da",
+      "measure",
+      "Validate earlier runs and match performance by implementation, shape and seed."
+    ],
+    [
+      "d66c8ea661dd0f8107326f70ea9b2fd35a2c3b40",
+      "measure",
+      "Compare one-step AdamW directions and register additional controls."
+    ],
+    [
+      "9d297b821e0b58e2eb7e2ece955f247d7aae0b03",
+      "mile",
+      "Implement causal mass transfers and a differentiated entropy score for the dense study."
+    ],
+    [
+      "6f3c6e54ad0da6d3943a481c54a5c5b111ae7e20",
+      "measure",
+      "Pin a training-only BPE vocabulary and sample disjoint target windows."
+    ],
+    [
+      "8eb77ce500b94b915d6ea1c3e1212ff2cf1e4958",
+      "docs",
+      "Explain active departures from the published objectives at training startup."
+    ],
+    [
+      "273d7dbac114dd21984427f79036a18402a4500f",
+      "cce",
+      "Use flat valid offsets and discard group descriptors once the weights are available."
+    ],
+    [
+      "33ec425c8c61e83260204795f63d9ba4811b8473",
+      "lev",
+      "Move the mode flag off the GPU and stop allocating unused output gradients."
+    ],
+    [
+      "743fb33fe47e8c93f7309ec89148b8924e5a4b41",
+      "jtok",
+      "Preserve implicit positions and read noncontiguous REPO-GRAPE cotangents."
+    ],
+    [
+      "55e5f1a813ff693ab9593d973658b3a83179c7ae",
+      "jtok",
+      "Activate the JTok spline in benchmarks while retaining a historical control."
+    ],
+    [
+      "89d6e4e05e80b55e1115c815c9038bffe10947fc",
+      "jtok",
+      "Preserve modern NeoLLM dispatch. Exercise five pinned adapters and extreme PolyNorm inputs."
+    ],
+    [
+      "16cd1175aec0ee913a9e5320e851d3f328d3fac1",
+      "lev",
+      "Compare zero-aware products with the signed-epsilon convention."
+    ],
+    [
+      "ea66794aaef1290218aa25c8b3eca63577613b50",
+      "mile",
+      "Preserve the scale derivative in four exploratory policies and reserve calibration data."
+    ],
+    [
+      "fbce1e84a39cafe39addc1aec07887d04e9db4b4",
+      "cce",
+      "Reuse private FP16 storage after rounding a scaled gradient to BF16."
+    ],
+    [
+      "4db63bb49168a693406b432ea82017ed303b3fa3",
+      "cce",
+      "Unscale CE before adding the classifier penalty. Widen cast offsets for large heads."
+    ],
+    [
+      "fe95a8008b4b7971282b4ff014707295e9c0fd7c",
+      "cce",
+      "Accept transposed and expanded gradients for both the loss and log partition."
+    ],
+    [
+      "20f754997ce53b0ea682020cb6a76455d122e41e",
+      "jtok",
+      "Exclude masked routes from product and router derivatives. Keep the residual gradient intact."
+    ],
+    [
+      "f1052dcde053cab45f19805e9ccfd9e342ef4094",
+      "lev",
+      "Time complete Transformer steps and quantify numerical drift through AdamW."
+    ],
+    [
+      "ff44c36d1e3c8f7b8734a22b67c251bb8667ce05",
+      "lev",
+      "Isolate a zero-aware Triton derivative on already materialized coordinate factors."
+    ],
+    [
+      "20acdfb83454b9b0372789404cdaabd4d03bfb41",
+      "measure",
+      "Audit matched calibration segments, source hashes and held-out suffixes."
+    ],
+    [
+      "ef505ea2a9f43a6088a93f595f5058d465f32302",
+      "measure",
+      "Reconstruct the contribution of each token frequency band and audit subword experiments."
+    ],
+    [
+      "0557322da8bf8f398bfa4a45066b0d909a04af78",
+      "mile",
+      "Separate predicting the frequency group from identifying a target inside it."
+    ],
+    [
+      "1c08aeb7e732d519e301c91958db3e4e26f39076",
+      "jtok",
+      "Read the actual incoming strides in narrow, wide and normalization kernels."
+    ],
+    [
+      "5cc0568f0699e66c2117921076e1812f54840d44",
+      "measure",
+      "Freeze the comparison between one pass and four passes with fewer distinct targets."
+    ],
+    [
+      "7fa653b76a3ab1bd32fdaa2dc6491f184fdb5ad4",
+      "jtok",
+      "Describe spline coefficients, the masked residual and the cost of projecting invalid rows."
+    ],
+    [
+      "980e7cc4e39d4019fdab78624898dbe505b60f39",
+      "mile",
+      "Check reciprocal loss weights, target margins and the partition report."
+    ],
+    [
+      "db71c54277ec1ba9ca815746a64f6990f396152f",
+      "docs",
+      "Read the cells in two worked examples and compare them with computed gradients."
+    ],
+    [
+      "408ddb3c304eab9b8a6d657a29797ab14555ea9c",
+      "measure",
+      "Publish the initial 246 byte runs, separating development, confirmation and calibration."
+    ],
+    [
+      "a57a48d46adb7a96adabc8ba06963f6bda438a18",
+      "mile",
+      "Add controls that depend on training-only transition counts or position."
+    ],
+    [
+      "8b99f5229fb37dc5726918960b699638adaeec04",
+      "lev",
+      "Exercise compiled operators on changing masks and record graph launches."
+    ],
+    [
+      "bccba27b14ee80a87dbe53aea4e9fcd924b7515a",
+      "docs",
+      "Report the calibration reversal and compare generator memory with full training steps."
+    ]
+  ]
+}

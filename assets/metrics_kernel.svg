@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1000" viewBox="0 0 1800 1000" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="title desc">
+  <title id="title">From Vocabulary Tiles to Language Model Metrics</title>
+  <desc id="desc">Two tiles tie at score four. Token 1 wins the tie over 4, so target 4 contributes a Top-3 and Top-5 hit. A detached FP64 vector of eleven totals becomes twenty-two outputs. Microbatches with one and three valid tokens give a pooled perplexity of 5.657.</desc>
+  <defs>
+    <marker id="metricsArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#59616a"/>
+    </marker>
+    <style>
+      text { text-anchor: middle; font-family: Arial, sans-serif; fill: #303941; }
+      .title { font: 700 34px Georgia, serif; fill: #222a31; }
+      .subtitle { font: 18px Arial, sans-serif; fill: #5e6872; }
+      .panel-title { font: 700 25px Georgia, serif; fill: #222a31; }
+      .section { font: 700 16px Arial, sans-serif; letter-spacing: .7px; fill: #626c76; }
+      .label { font: 18px Arial, sans-serif; }
+      .bold { font: 700 17px Arial, sans-serif; }
+      .small { font: 16px Arial, sans-serif; }
+      .tiny { font: 14px Arial, sans-serif; }
+      .math { font: italic 23px Georgia, serif; }
+      .formula { font: italic 20px Georgia, serif; }
+      .mono { font: 16px "Courier New", monospace; }
+      .white { fill: #fff; }
+      .flow { stroke: #59616a; stroke-width: 2.5; fill: none; marker-end: url(#metricsArrow); }
+      .outline { fill: #fff; stroke: #9fa7ae; stroke-width: 2; stroke-dasharray: 8 7; }
+      .frame { fill: #eef4f7; stroke: #6d9aba; stroke-width: 1.8; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1800" height="1000" fill="#fff"/>
+  <text x="900" y="46" class="title">From Vocabulary Tiles to Language Model Metrics</text>
+  <text x="900" y="78" class="subtitle">Reuse projected logits  ·  combine counts across microbatches and workers  ·  exponentiate the pooled token cross-entropy</text>
+
+  <!-- (a) Rank the existing logits -->
+  <g id="metrics-1" transform="translate(30 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(a) Rank the existing logits</text>
+  <text x="280" y="68" class="section">ONE TOKEN ROW  ·  TARGET ID 4  ·  FIVE KEYS</text>
+  <text x="150" y="104" class="bold">Vocabulary tile A</text>
+  <text x="407" y="104" class="bold">Vocabulary tile B</text>
+  <rect x="42" y="122" width="52" height="32" fill="#e3e7eb"/>
+  <text x="68" y="144" class="small">ID 0</text>
+  <rect x="97" y="122" width="52" height="32" fill="#e3e7eb"/>
+  <text x="123" y="144" class="small">ID 1</text>
+  <rect x="152" y="122" width="52" height="32" fill="#e3e7eb"/>
+  <text x="178" y="144" class="small">ID 2</text>
+  <rect x="207" y="122" width="52" height="32" fill="#e3e7eb"/>
+  <text x="233" y="144" class="small">ID 3</text>
+  <rect x="42" y="157" width="52" height="32" fill="#aebbc8"/>
+  <text x="68" y="179" class="bold">1</text>
+  <rect x="97" y="157" width="52" height="32" fill="#eda336"/>
+  <text x="123" y="179" class="bold">4</text>
+  <rect x="152" y="157" width="52" height="32" fill="#aebbc8"/>
+  <text x="178" y="179" class="bold">0</text>
+  <rect x="207" y="157" width="52" height="32" fill="#aebbc8"/>
+  <text x="233" y="179" class="bold">2</text>
+  <rect x="300" y="122" width="52" height="32" fill="#e3e7eb"/>
+  <text x="326" y="144" class="small">ID 4</text>
+  <rect x="355" y="122" width="52" height="32" fill="#e3e7eb"/>
+  <text x="381" y="144" class="small">ID 5</text>
+  <rect x="410" y="122" width="52" height="32" fill="#e3e7eb"/>
+  <text x="436" y="144" class="small">ID 6</text>
+  <rect x="465" y="122" width="52" height="32" fill="#e3e7eb"/>
+  <text x="491" y="144" class="small">ID 7</text>
+  <rect x="300" y="157" width="52" height="32" fill="#eda336"/>
+  <text x="326" y="179" class="bold">4</text>
+  <rect x="355" y="157" width="52" height="32" fill="#aebbc8"/>
+  <text x="381" y="179" class="bold">3</text>
+  <rect x="410" y="157" width="52" height="32" fill="#aebbc8"/>
+  <text x="436" y="179" class="bold">−2</text>
+  <rect x="465" y="157" width="52" height="32" fill="#aebbc8"/>
+  <text x="491" y="179" class="bold">0</text>
+  <path d="M 151 195 L 204 232" class="flow"/>
+  <path d="M 409 195 L 356 232" class="flow"/>
+  <rect x="49" y="235" width="462" height="76" rx="8" fill="#555d66"/>
+  <text x="280" y="267" class="math white">Order by score ↓, then token ID ↑</text>
+  <text x="280" y="292" class="small white">Both signed zeros share one score</text>
+  <path d="M 280 312 L 280 338" class="flow"/>
+  <rect x="30" y="341" width="500" height="127" rx="9" class="outline"/>
+  <text x="280" y="369" class="section">WINNER KEY  ·  HIGH TO LOW BITS</text>
+  <rect x="48" y="387" width="230" height="39" fill="#aebbc8"/>
+  <text x="163" y="412.5" class="bold">ordered score</text>
+  <rect x="282" y="387" width="230" height="39" fill="#eda336"/>
+  <text x="397" y="412.5" class="bold">complemented ID</text>
+  <text x="280" y="452" class="small">16 + 16 bits when eligible   ·   32 + 32 otherwise</text>
+  <path d="M 155 470 L 155 502" class="flow"/>
+  <path d="M 405 470 L 405 502" class="flow"/>
+  <rect x="43" y="505" width="52" height="34" fill="#eda336"/>
+  <text x="69" y="528" class="bold">1</text>
+  <rect x="98" y="505" width="52" height="34" fill="#f1dfbb"/>
+  <text x="124" y="528" class="bold">3</text>
+  <rect x="153" y="505" width="52" height="34" fill="#f1dfbb"/>
+  <text x="179" y="528" class="bold">0</text>
+  <rect x="208" y="505" width="52" height="34" fill="#f1dfbb"/>
+  <text x="234" y="528" class="bold">2</text>
+  <rect x="300" y="505" width="52" height="34" fill="#eda336"/>
+  <text x="326" y="528" class="bold">4</text>
+  <rect x="355" y="505" width="52" height="34" fill="#f1dfbb"/>
+  <text x="381" y="528" class="bold">5</text>
+  <rect x="410" y="505" width="52" height="34" fill="#f1dfbb"/>
+  <text x="436" y="528" class="bold">7</text>
+  <rect x="465" y="505" width="52" height="34" fill="#f1dfbb"/>
+  <text x="491" y="528" class="bold">6</text>
+  <path d="M 151 543 L 211 581" class="flow"/>
+  <path d="M 409 543 L 349 581" class="flow"/>
+  <text x="280" y="566" class="tiny">merge keys</text>
+  <rect x="111" y="584" width="65" height="39" fill="#d6e2ec"/>
+  <text x="143.5" y="609.5" class="bold">1</text>
+  <rect x="179" y="584" width="65" height="39" fill="#eda336"/>
+  <text x="211.5" y="609.5" class="bold">4</text>
+  <rect x="247" y="584" width="65" height="39" fill="#d6e2ec"/>
+  <text x="279.5" y="609.5" class="bold">5</text>
+  <rect x="315" y="584" width="65" height="39" fill="#d6e2ec"/>
+  <text x="347.5" y="609.5" class="bold">3</text>
+  <rect x="383" y="584" width="65" height="39" fill="#d6e2ec"/>
+  <text x="415.5" y="609.5" class="bold">0</text>
+  <text x="280" y="653" class="bold">Target 4 ranks second.</text>
+  <text x="88" y="690" class="small">hits@1</text>
+  <text x="184" y="690" class="small">hits@3</text>
+  <text x="280" y="690" class="small">hits@5</text>
+  <text x="376" y="690" class="small">N</text>
+  <text x="472" y="690" class="small">bad</text>
+  <rect x="42" y="703" width="93" height="41" fill="#f1dfbb"/>
+  <text x="88.5" y="729.5" class="bold">0</text>
+  <rect x="138" y="703" width="93" height="41" fill="#eda336"/>
+  <text x="184.5" y="729.5" class="bold">1</text>
+  <rect x="234" y="703" width="93" height="41" fill="#eda336"/>
+  <text x="280.5" y="729.5" class="bold">1</text>
+  <rect x="330" y="703" width="93" height="41" fill="#f1dfbb"/>
+  <text x="376.5" y="729.5" class="bold">1</text>
+  <rect x="426" y="703" width="93" height="41" fill="#f1dfbb"/>
+  <text x="472.5" y="729.5" class="bold">0</text>
+  </g>
+
+  <!-- (b) Reduce before reporting -->
+  <g id="metrics-2" transform="translate(620 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(b) Reduce before reporting</text>
+  <text x="280" y="68" class="section">11 DETACHED TOTALS  →  22 FP64 VALUES</text>
+  <text x="280" y="104" class="bold">Per phase, accumulate valid-target sums</text>
+  <rect x="39" y="122" width="482" height="74" rx="8" fill="#555d66"/>
+  <text x="164" y="151" class="formula white">C = Σ Nᵢ CEᵢ</text>
+  <text x="364" y="151" class="formula white">M = Σ Nᵢ (CEᵢ + δᵢ)</text>
+  <text x="280" y="179" class="small white">δ is the MiLe delta   ·   exclude μ and auxiliary terms</text>
+  <path d="M 280 198 L 280 231" class="flow"/>
+  <text x="92" y="257" class="bold">token</text>
+  <text x="230" y="257" class="bold">patch</text>
+  <text x="414" y="257" class="bold">Top-k counts</text>
+  <rect x="28" y="273" width="43" height="42" fill="#3f82b7"/>
+  <text x="49.5" y="300" class="bold white">C</text>
+  <rect x="74" y="273" width="43" height="42" fill="#3f82b7"/>
+  <text x="95.5" y="300" class="bold white">M</text>
+  <rect x="120" y="273" width="43" height="42" fill="#3f82b7"/>
+  <text x="141.5" y="300" class="bold white">N</text>
+  <rect x="166" y="273" width="43" height="42" fill="#bd665c"/>
+  <text x="187.5" y="300" class="bold white">C</text>
+  <rect x="212" y="273" width="43" height="42" fill="#bd665c"/>
+  <text x="233.5" y="300" class="bold white">M</text>
+  <rect x="258" y="273" width="43" height="42" fill="#bd665c"/>
+  <text x="279.5" y="300" class="bold white">N</text>
+  <rect x="304" y="273" width="43" height="42" fill="#eda336"/>
+  <text x="325.5" y="300" class="bold">h₁</text>
+  <rect x="350" y="273" width="43" height="42" fill="#eda336"/>
+  <text x="371.5" y="300" class="bold">h₃</text>
+  <rect x="396" y="273" width="43" height="42" fill="#eda336"/>
+  <text x="417.5" y="300" class="bold">h₅</text>
+  <rect x="442" y="273" width="43" height="42" fill="#eda336"/>
+  <text x="463.5" y="300" class="bold">N</text>
+  <rect x="488" y="273" width="43" height="42" fill="#eda336"/>
+  <text x="509.5" y="300" class="bold">bad</text>
+  <text x="95" y="341" class="small">0–2</text>
+  <text x="233" y="341" class="small">3–5</text>
+  <text x="417" y="341" class="small">6–10</text>
+  <path d="M 280 353 L 280 380" class="flow"/>
+  <rect x="75" y="383" width="410" height="45" rx="7" class="frame"/>
+  <text x="280" y="411.5" class="small">Caller sums across workers if needed</text>
+  <path d="M 280 430 L 280 457" class="flow"/>
+  <rect x="64" y="460" width="432" height="71" rx="8" fill="#555d66"/>
+  <text x="280" y="489.5" class="mono white">finalize_lm_metrics(totals)</text>
+  <text x="280" y="514.5" class="small white">One CUDA warp or Torch reference</text>
+  <path d="M 280 533 L 280 565" class="flow"/>
+  <text x="280" y="589" class="bold">0–10  ·  original totals, unchanged</text>
+  <rect x="28" y="601" width="43" height="42" fill="#3f82b7"/>
+  <text x="49.5" y="628" class="bold white">C</text>
+  <rect x="74" y="601" width="43" height="42" fill="#3f82b7"/>
+  <text x="95.5" y="628" class="bold white">M</text>
+  <rect x="120" y="601" width="43" height="42" fill="#3f82b7"/>
+  <text x="141.5" y="628" class="bold white">N</text>
+  <rect x="166" y="601" width="43" height="42" fill="#bd665c"/>
+  <text x="187.5" y="628" class="bold white">C</text>
+  <rect x="212" y="601" width="43" height="42" fill="#bd665c"/>
+  <text x="233.5" y="628" class="bold white">M</text>
+  <rect x="258" y="601" width="43" height="42" fill="#bd665c"/>
+  <text x="279.5" y="628" class="bold white">N</text>
+  <rect x="304" y="601" width="43" height="42" fill="#eda336"/>
+  <text x="325.5" y="628" class="bold">h₁</text>
+  <rect x="350" y="601" width="43" height="42" fill="#eda336"/>
+  <text x="371.5" y="628" class="bold">h₃</text>
+  <rect x="396" y="601" width="43" height="42" fill="#eda336"/>
+  <text x="417.5" y="628" class="bold">h₅</text>
+  <rect x="442" y="601" width="43" height="42" fill="#eda336"/>
+  <text x="463.5" y="628" class="bold">N</text>
+  <rect x="488" y="601" width="43" height="42" fill="#eda336"/>
+  <text x="509.5" y="628" class="bold">bad</text>
+  <rect x="28" y="649" width="43" height="40" fill="#d7eddf"/>
+  <text x="49.5" y="675" class="small">CE</text>
+  <rect x="74" y="649" width="43" height="40" fill="#d7eddf"/>
+  <text x="95.5" y="675" class="small">PPL</text>
+  <rect x="120" y="649" width="43" height="40" fill="#d7eddf"/>
+  <text x="141.5" y="675" class="small">M/N</text>
+  <rect x="166" y="649" width="43" height="40" fill="#d7eddf"/>
+  <text x="187.5" y="675" class="small">exp</text>
+  <rect x="212" y="649" width="43" height="40" fill="#b7ddc4"/>
+  <text x="233.5" y="675" class="small">CE</text>
+  <rect x="258" y="649" width="43" height="40" fill="#b7ddc4"/>
+  <text x="279.5" y="675" class="small">exp</text>
+  <rect x="304" y="649" width="43" height="40" fill="#b7ddc4"/>
+  <text x="325.5" y="675" class="small">M/N</text>
+  <rect x="350" y="649" width="43" height="40" fill="#b7ddc4"/>
+  <text x="371.5" y="675" class="small">exp</text>
+  <rect x="396" y="649" width="43" height="40" fill="#8ac69d"/>
+  <text x="417.5" y="675" class="small">a₁</text>
+  <rect x="442" y="649" width="43" height="40" fill="#8ac69d"/>
+  <text x="463.5" y="675" class="small">a₃</text>
+  <rect x="488" y="649" width="43" height="40" fill="#8ac69d"/>
+  <text x="509.5" y="675" class="small">a₅</text>
+  <text x="119" y="717" class="small">11–14  token</text>
+  <text x="303" y="717" class="small">15–18  patch</text>
+  <text x="462" y="717" class="small">19–21  acc.</text>
+  <text x="280" y="752" class="tiny">Each exp uses the mean immediately to its left.</text>
+  </g>
+
+  <!-- (c) Compute token perplexity -->
+  <g id="metrics-3" transform="translate(1210 112)">
+  <rect x="0" y="0" width="560" height="780" rx="16" fill="#fbfaf7" stroke="#d7d3ca" stroke-width="2"/>
+  <text x="280" y="39" class="panel-title">(c) Compute token perplexity</text>
+  <text x="280" y="68" class="section">TWO MICROBATCHES  ·  FOUR VALID TOKENS</text>
+  <text x="280" y="105" class="bold">Each blue cell represents one valid target.</text>
+  <rect x="48" y="136" width="112" height="42" rx="3" fill="#aebbc8"/>
+  <text x="104" y="163" class="bold">A</text>
+  <rect x="164" y="136" width="344" height="42" rx="3" fill="#dae3eb"/>
+  <text x="336" y="163" class="bold">B</text>
+  <rect x="48" y="183" width="112" height="59" fill="#82b4d9"/>
+  <text x="104" y="218.5" class="formula">ln 2</text>
+  <rect x="164" y="183" width="112" height="59" fill="#3f82b7"/>
+  <text x="220" y="218.5" class="formula white">ln 8</text>
+  <rect x="280" y="183" width="112" height="59" fill="#3f82b7"/>
+  <text x="336" y="218.5" class="formula white">ln 8</text>
+  <rect x="396" y="183" width="112" height="59" fill="#3f82b7"/>
+  <text x="452" y="218.5" class="formula white">ln 8</text>
+  <text x="101" y="271" class="bold">PPL = 2</text>
+  <text x="336" y="271" class="bold">PPL = 8</text>
+  <path d="M 101 280 L 191 324" class="flow"/>
+  <path d="M 335 280 L 316 324" class="flow"/>
+  <rect x="48" y="327" width="464" height="81" rx="8" fill="#555d66"/>
+  <text x="280" y="361.5" class="math white">CE = (ln 2 + 3 ln 8) / 4</text>
+  <text x="280" y="386.5" class="small white">Sum token losses and divide by four</text>
+  <path d="M 280 410 L 280 442" class="flow"/>
+  <rect x="80" y="445" width="400" height="61" rx="7" fill="#398956"/>
+  <text x="280" y="482.5" class="math white">PPL = exp(CE) ≈ 5.657</text>
+  <rect x="35" y="537" width="490" height="156" rx="10" class="outline"/>
+  <text x="280" y="566" class="section">WHAT AVERAGING PPL WOULD GIVE</text>
+  <text x="155" y="615" class="small">Equal batch weights</text>
+  <text x="374" y="615" class="formula">(2 + 8) / 2 = 5</text>
+  <text x="155" y="662" class="small">By token count</text>
+  <text x="374" y="662" class="formula">(2 + 3 × 8) / 4 = 6.5</text>
+  <text x="280" y="732" class="bold">Pool cross-entropy in nats before taking exp.</text>
+  </g>
+
+  <!-- Legend -->
+  <rect x="30" y="916" width="1740" height="60" rx="10" fill="#f4f6f7" stroke="#dce2e6"/>
+  <rect x="55" y="936" width="25" height="20" fill="#3f82b7"/>
+  <text x="90" y="952" class="small" style="text-anchor:start">token totals</text>
+  <rect x="237" y="936" width="25" height="20" fill="#bd665c"/>
+  <text x="272" y="952" class="small" style="text-anchor:start">patch totals</text>
+  <rect x="415" y="936" width="25" height="20" fill="#eda336"/>
+  <text x="450" y="952" class="small" style="text-anchor:start">ranking</text>
+  <rect x="562" y="936" width="25" height="20" fill="#4da568"/>
+  <text x="597" y="952" class="small" style="text-anchor:start">derived metrics</text>
+  <text x="1740" y="952" class="small" style="text-anchor:end">Top-k uses the original CCE scores  ·  MiLe changes token weights  ·  only token CE defines autoregressive PPL</text>
+</svg>

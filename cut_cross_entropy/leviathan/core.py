@@ -1,9 +1,10 @@
 """Standalone Leviathan LEV layer — reference implementation (oracle/fallback).
 
 Extracted from the NeoLLM modeling file (LeviathanGenerator) so kernel
-development does not depend on the full transformers stack.  This module
-is the SEMANTIC REFERENCE: the exact math of the paper (arXiv:2601.22040,
-Sec. 3.1).  Custom kernels must reproduce this transformation.
+development does not depend on the full transformers stack. This module
+defines the local reference for §3.1 of arXiv:2601.22040. The spline scale
+is fixed at G - 1 and each factor magnitude includes an epsilon. The paper
+learns its scales and describes a direct product.
 
 Math (per token i):
     b = ceil(V^(1/k))
@@ -24,7 +25,7 @@ runtime — no hardcoded architecture constants.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import torch
 from torch import nn
@@ -32,7 +33,7 @@ from torch import nn
 
 @dataclass
 class LeviathanConfig:
-    """All LEV hyperparameters.  Defaults follow the paper (Sec. 3.1/4)."""
+    """Hyperparameters for the repository's fixed-scale Leviathan variant."""
 
     vocab_size: int = 200_376          # V  (o200k_base)
     hidden_size: int = 512             # D
@@ -175,6 +176,10 @@ class LeviathanGenerator(nn.Module):
 
     def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
         """embeds [*ids.shape, hidden_size] — the semantic reference."""
+        if self.training and torch.is_grad_enabled() and __package__ == "cut_cross_entropy.leviathan":
+            from ..training_notices import _announce
+
+            _announce("leviathan")
         target_dtype = self.codebooks.dtype
         orig_shape = token_ids.shape
         N = token_ids.numel()

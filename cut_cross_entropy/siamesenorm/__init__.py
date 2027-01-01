@@ -7,6 +7,7 @@ import math
 import torch
 
 from cut_cross_entropy.torch_2_14 import mark_warmup_incomplete_once
+from cut_cross_entropy.training_notices import _announce
 
 from . import _cute, _triton
 from .reference import output_dtype, siamesenorm_reference
@@ -205,6 +206,15 @@ def siamesenorm(
         raise ValueError("eps must be finite and positive")
     if x.shape != y.shape or x.ndim < 1:
         raise ValueError("streams must have identical non-scalar shapes")
+    if post_scale is not None and torch.is_grad_enabled() and (
+        x.requires_grad
+        or y.requires_grad
+        or weight_x.requires_grad
+        or weight_y.requires_grad
+        or (weight_out is not None and weight_out.requires_grad)
+        or (scale is not None and scale.requires_grad)
+    ):
+        _announce("siamese_post_scale")
     params = (weight_x, weight_y, weight_out, scale)
     if any(p is not None and p.shape != (x.shape[-1],) for p in params):
         raise ValueError("affine and scale parameters must be hidden-width vectors")

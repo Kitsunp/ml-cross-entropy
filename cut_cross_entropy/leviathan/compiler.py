@@ -23,6 +23,7 @@ from cut_cross_entropy.torch_2_14 import (
     annotate_tensors,
     cuda_kernel_region,
 )
+from cut_cross_entropy.training_notices import _announce
 
 from .backward_impl import (
     base_k_decompose,
@@ -247,7 +248,9 @@ def _leviathan_forward_impl(
     mode_value = (2 if saved.get("compact_spline", False) else 1) if has_modes else 0
     if has_meap:
         mode_value += 3 * (int(mask_token_id) + 1)
-    mode_flag = codebooks.new_tensor(mode_value, dtype=torch.int64)
+    # Routing is known on the host. A CUDA scalar here would copy it to
+    # the device only to synchronize the stream on .item() in backward.
+    mode_flag = torch.tensor(mode_value, dtype=torch.int64, device="cpu")
     if TORCH_2_14_MEMORY_ANNOTATIONS:
         annotate_tensors(
             "leviathan.forward",
@@ -494,7 +497,7 @@ def _leviathan_forward_fake(
     )
     rsqrt = torch.empty_like(mean)
     modes = codebooks.new_empty((n_tokens, num_modes, krank))
-    mode_flag = torch.empty((), dtype=torch.int64, device=codebooks.device)
+    mode_flag = torch.empty((), dtype=torch.int64, device="cpu")
     return embeds, z, xhat, mean, rsqrt, modes, mode_flag
 
 
@@ -992,12 +995,14 @@ def _leviathan_setup_context(ctx, inputs, output) -> None:
         generator_k,
         krank,
     )
+    # Checkpoints are outputs of the compiler boundary, never VJP inputs.
+    ctx.set_materialize_grads(False)
     ctx.mark_non_differentiable(z, xhat, mean, rsqrt, modes, mode_flag)
 
 
 def _leviathan_backward_impl(
     ctx,
-    grad_out: torch.Tensor,
+    grad_out: torch.Tensor | None,
     seed_grad: torch.Tensor | None = None,
 ):
     (
@@ -1028,6 +1033,10 @@ def _leviathan_backward_impl(
         generator_k,
         krank,
     ) = ctx.config_values
+    if grad_out is None:
+        # A consumer can train only the shared seed. Keep zero gradients
+        # for the unused embedding branch, including an optional MEAP mask.
+        grad_out = codebooks.new_zeros((*ids.shape, hidden_size))
     has_meap = mask_embedding.numel() != 0
     needs_mask_grad = ctx.needs_input_grad[8]
     needs_leviathan_grad = any(ctx.needs_input_grad[1:7])
@@ -1170,6 +1179,7 @@ def _leviathan_with_seed_setup_context(ctx, inputs, output) -> None:
         krank,
     )
     # z is intentionally omitted: JTok/JTok-M must receive its gradient.
+    ctx.set_materialize_grads(False)
     ctx.mark_non_differentiable(xhat, mean, rsqrt, modes, mode_flag)
 
 
@@ -1294,6 +1304,10 @@ def leviathan_embedding_compiler_safe(
         # The generic autograd wrapper does not know about MEAP. Calculate
         # only the selected branch safely before applying its mask.
         if has_meap:
+            if torch.is_grad_enabled() and any(
+                t.requires_grad for name, t in params.items() if name != "knot_grid"
+            ):
+                _announce("leviathan")
             embeds, _ = leviathan_forward_ref(
                 ids, fallback_params, cfg, mask_token_id=mask_token_id,
             )
@@ -1311,6 +1325,8 @@ def leviathan_embedding_compiler_safe(
     leviathan_needs_backward = grad_enabled and any(
         tensor.requires_grad for name, tensor in params.items() if name != "knot_grid"
     )
+    if leviathan_needs_backward:
+        _announce("leviathan")
     mask_needs_backward = grad_enabled and has_meap and mask_embedding.requires_grad
     needs_backward = leviathan_needs_backward
     op = (_leviathan_observed_forward_op if return_dynamics_checkpoints
@@ -1445,6 +1461,8 @@ def leviathan_embedding_with_seed_compiler_safe(
     needs_backward = grad_enabled and any(
         tensor.requires_grad for name, tensor in params.items() if name != "knot_grid"
     )
+    if needs_backward:
+        _announce("leviathan")
     mask_needs_backward = grad_enabled and has_meap and mask_embedding.requires_grad
     external_mask_grad = mask_needs_backward and not needs_backward
     fuse_mask_in_kernel = has_meap and not external_mask_grad

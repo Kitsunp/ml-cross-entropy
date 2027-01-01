@@ -45,6 +45,7 @@ if triton is not None:
         D_SEED: tl.constexpr, NUM_MODES: tl.constexpr, HIDDEN: tl.constexpr,
         TOP_K: tl.constexpr, SPLITS: tl.constexpr,
         BLOCK_F: tl.constexpr, BLOCK_H: tl.constexpr, BLOCK_N: tl.constexpr,
+        valid_ptr=None, HAS_MASK: tl.constexpr = False,
     ):
         expert = tl.program_id(0)
         split = tl.program_id(1)
@@ -61,6 +62,8 @@ if triton is not None:
         for block in range(blocks_per_split):
             rows = (split * blocks_per_split + block) * BLOCK_N + tl.arange(0, BLOCK_N)
             row_mask = rows < N
+            if HAS_MASK:
+                row_mask = row_mask & tl.load(valid_ptr + rows, mask=row_mask, other=0).to(tl.int1)
             alpha = tl.zeros((BLOCK_N,), tl.float32)
             beta = tl.zeros((BLOCK_F, BLOCK_N), tl.float32)
             for route in tl.static_range(0, TOP_K):

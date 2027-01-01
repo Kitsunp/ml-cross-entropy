@@ -4,6 +4,34 @@ This experimental operator implements the positional REPO-GRAPE region as an
 independent Triton custom op. It lives in the CCE repository for distribution
 and testing convenience; it does not call, modify, or fuse CCE.
 
+[![REPO-GRAPE phase construction, two circular means for shared keys, fused Q and K rotations, and parameter gradients](../assets/repo_grape_kernel.svg)](../assets/repo_grape_kernel.svg)
+
+<details>
+<summary>Follow a rotation through the four panels</summary>
+
+- **Panel (a)** shows the common layout with one REPO head per query head.
+  Each base position has $P$ slots, giving $T=PS$ effective positions.
+  Each rotary pair has its own frequency.
+- **Panel (b)** draws two query directions in blue, their mean in red and
+  the key direction in green. At $+135^\circ$ and $-135^\circ$, the vertical
+  components cancel and the mean points left. The shared key rotates by
+  $180^\circ$. At $+90^\circ$ and $-90^\circ$, the mean vanishes. The kernel
+  chooses zero angle whenever the squared mean length is at most $2^{-23}$.
+- **Panel (c)** pairs channel $r$ with $r+R$, where $R$ is the length of
+  `inv_freq`. The identity fallback still applies `attention_scaling` to the
+  rotary channels. The unrotated tail also participates in optional momentum.
+- **Panel (d)** differentiates the normalized direction. The fallback zeros
+  only the key contribution through the circular mean. Direct query-phase
+  and key-input gradients remain. In the common tiled backward, FP32
+  partials for $\alpha$ and log scale have shape $[H(1+R),B L]$, where $L$
+  counts sequence blocks. Optional RMS weights have separate partials.
+
+The [Triton implementation](../cut_cross_entropy/repo_grape/triton.py) and
+[reference comparisons](../tests/test_repo_grape.py) define this independent
+operator. Attention and cross-entropy remain outside its boundary.
+
+</details>
+
 ## Mathematical contract
 
 For raw REPO assignments `z`, runtime positions `i`, and one learned FP32

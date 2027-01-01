@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 806" width="1360" height="806" role="img" aria-labelledby="training-diagnostics-title training-diagnostics-desc">
+<title id="training-diagnostics-title">Routing, gradients and training diagnostics</title>
+<desc id="training-diagnostics-desc">45 commits · 45 on main. Each row is a topic. Positions 101 to 145 follow reverse topological order. Circles belong to main and diamonds mark side branches. The accompanying tables describe every commit.</desc>
+<style>
+  .heading { font: 700 34px Georgia, serif; fill: #222a31; }
+  .topic { font: 700 24px Georgia, serif; fill: #273542; }
+  .body { font: 18px Arial, sans-serif; fill: #445463; }
+  .axis { font: 700 16px Arial, sans-serif; fill: #526373; }
+  .label { font: 700 16px Arial, sans-serif; fill: #1468af; letter-spacing: 1px; }
+</style>
+<rect width="1360" height="806" fill="#fff"/>
+<text x="32" y="34" class="label" text-anchor="start">COMMIT HISTORY    /    03</text>
+<text x="32" y="81" class="heading" text-anchor="start">Routing, gradients and training diagnostics</text>
+<text x="32" y="121" class="body" text-anchor="start">45 commits · 45 on main</text>
+<text x="660" y="34" class="axis" text-anchor="start">COMMIT POSITION</text>
+<circle cx="1056" cy="28" r="5" fill="#1468af"/>
+<text x="1071" y="34" class="body" text-anchor="start">Main</text>
+<path d="M32 152 H1328" stroke="#91a4b6"/>
+<text x="660" y="125" class="axis" text-anchor="middle">101</text>
+<path d="M660 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="792.95" y="125" class="axis" text-anchor="middle">110</text>
+<path d="M792.95 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="940.68" y="125" class="axis" text-anchor="middle">120</text>
+<path d="M940.68 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1088.41" y="125" class="axis" text-anchor="middle">130</text>
+<path d="M1088.41 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1236.14" y="125" class="axis" text-anchor="middle">140</text>
+<path d="M1236.14 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<text x="1310" y="125" class="axis" text-anchor="middle">145</text>
+<path d="M1310 137 V782" stroke="#c9d4de" stroke-dasharray="3 5"/>
+<g id="training-diagnostics-jtok-runtime">
+<text x="32" y="191" class="topic" text-anchor="start">JTok and the PyTorch runtime</text>
+<text x="32" y="219" class="body" text-anchor="start">Add routed operations and remove the external pool.</text>
+<path d="M32 242 H1328" stroke="#dbe3ea"/>
+<path d="M646 197 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="training-diagnostics-b823538cc2aba966495dc58545cd7296c612ddfc"><title>101 · b823538 · Add PyTorch 2.14 kernel annotations, warmup tracking and shared CUDA allocation.</title><circle cx="660" cy="197" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-165b6f3b6e4fa174b0b704014a40aebbee011bee"><title>102 · 165b6f3 · Bypass the external memory pool while Inductor manages CUDA Graph Trees.</title><circle cx="674.77" cy="197" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-5e16b02d878df3bb2b3e97a873117a90175caab3"><title>103 · 5e16b02 · Add JTok and JTok-M references, Triton forwards and routing statistics.</title><circle cx="689.55" cy="197" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-1e329e6c7aeaaf02015a7c8bdb7da3ba335d0c95"><title>104 · 1e329e6 · Expose Leviathan seed geometry and register traceable JTok operations on supported PyTorch versions.</title><circle cx="704.32" cy="197" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-efb6722cd31a36135867dc173aedf39effbf4ddf"><title>105 · efb6722 · Add a single-tile Triton backward and require native Leviathan in benchmarks.</title><circle cx="719.09" cy="197" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-fdaca3fbb888fe0ed33df49debfbbd33900a6f6a"><title>106 · fdaca3f · Extend strict Triton backward to wide rows and remove external memory pooling.</title><circle cx="733.86" cy="197" r="5" fill="#1468af"/></g>
+</g>
+<g id="training-diagnostics-jtok-geometry">
+<text x="32" y="281" class="topic" text-anchor="start">Seed reuse and backward tiles</text>
+<text x="32" y="309" class="body" text-anchor="start">Reuse forward products and tile wide gradients.</text>
+<path d="M32 332 H1328" stroke="#dbe3ea"/>
+<path d="M646 287 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="training-diagnostics-7d181590a4a8803a44acfcbc40288a6af04f56fa"><title>107 · 7d18159 · Align wide dispatch at 256 lanes and bound vectorized spline projection work.</title><circle cx="748.64" cy="287" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-63b0cbd3002a49abd568b7878f09dc54bad40e81"><title>108 · 63b0cbd · Share the gathered seed with JTok and combine incoming seed gradients.</title><circle cx="763.41" cy="287" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-462b7500237b9d7dd52cbd13d1d8b67afad9ad00"><title>109 · 462b750 · Separate gradient ownership from launch tuning and vectorize two-route mode evaluation.</title><circle cx="778.18" cy="287" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-fd05f4690df667d9b99c2913df51fc2e42e8f125"><title>110 · fd05f46 · Save compact forward mode products for reuse during wide backward passes.</title><circle cx="792.95" cy="287" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-1bbd0aebb08e36b5e15b913793ee7c5b962e373b"><title>111 · 1bbd0ae · Allow complete rows through 512 lanes when the work budget permits.</title><circle cx="807.73" cy="287" r="5" fill="#1468af"/></g>
+</g>
+<g id="training-diagnostics-jtok-experiments">
+<text x="32" y="371" class="topic" text-anchor="start">JTok tuning and rejected trials</text>
+<text x="32" y="399" class="body" text-anchor="start">Check full training steps after tuning single kernels.</text>
+<path d="M32 422 H1328" stroke="#dbe3ea"/>
+<path d="M646 377 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="training-diagnostics-d4827184d25c6d8f72351eadae3139245459c0eb"><title>112 · d482718 · Document rejection of masked spline loads and atomics after both backward paths slowed.</title><circle cx="822.5" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-f611b61cead6e367a0c8e089a7ef0c117e1158a8"><title>113 · f611b61 · Document rejection of the slower fused expert loop for JTok-M projection gradients.</title><circle cx="837.27" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-0b2182e1becb177927f6845dcbc2be0a8417db7d"><title>114 · 0b2182e · Autotune token-level spline backward launches and clear gradients between candidates.</title><circle cx="852.05" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-b0358bb1019d62eac7363d617e4130c4e25f90e4"><title>115 · b0358bb · Tune both token and hidden tile widths for projection gradients.</title><circle cx="866.82" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-3c45f2be66ec72ab8d985ea685fb3ba7db46d23a"><title>116 · 3c45f2b · Document rejection of forward projection autotuning after combined latency increased.</title><circle cx="881.59" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-07e27e5b4b9274b9b52767183b21eb29276a50c6"><title>117 · 07e27e5 · Record a rejected derivative hoist that increased compilation time without speeding up training.</title><circle cx="896.36" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-cbe923813af88761bf0f0416e96c4de9fcfb9abc"><title>118 · cbe9238 · Document rejection of compact route metadata after indexing errors and a training slowdown.</title><circle cx="911.14" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-77cbbec546c0ca8368b974912ea0b6cf17c6b2f0"><title>119 · 77cbbec · Compare Leviathan, JTok and JTok-M over 150 training steps and ten validation steps.</title><circle cx="925.91" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-afbaddd371fa12992ceadadbe89b4ed8bc9f0c33"><title>120 · afbaddd · Autotune the shared two-route mode evaluator for JTok-M by geometry.</title><circle cx="940.68" cy="377" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-5a4072d5cf92bb44da482ef86c19125a6ed51613"><title>121 · 5a4072d · Document rejection of grouped expert reductions after the compiled training step slowed.</title><circle cx="955.45" cy="377" r="5" fill="#1468af"/></g>
+</g>
+<g id="training-diagnostics-leviathan-vjp">
+<text x="32" y="461" class="topic" text-anchor="start">Spline gradients and dynamics</text>
+<text x="32" y="489" class="body" text-anchor="start">Split reductions and stabilize the radial derivative.</text>
+<path d="M32 512 H1328" stroke="#dbe3ea"/>
+<path d="M646 467 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="training-diagnostics-2252907148f88e0adca0f14cc56af23a3c60ce2e"><title>122 · 2252907 · Split the dDelta reduction over disjoint token blocks and reduce partials without atomics.</title><circle cx="970.23" cy="467" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-d44c793c29ed78406015c4482804f466800b5de8"><title>123 · d44c793 · Add optional compact Leviathan splines and preserve the forward choice for backward.</title><circle cx="985" cy="467" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-c1a7fc34ca9f4f0405823b4fb3980c65b8626949"><title>124 · c1a7fc3 · Add an option to skip coefficient atomics for zero spline weights.</title><circle cx="999.77" cy="467" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-d496780a286d8735b108d26fbf47ac46431b436c"><title>125 · d496780 · Add split IEEE FP32 projection gradients with a bounded partial workspace.</title><circle cx="1014.55" cy="467" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-5c5591a9d0f9dea399c6d1bcdc272efe42f45940"><title>126 · 5c5591a · Add compact JTok spline gradients with validation of the frozen knot grid.</title><circle cx="1029.32" cy="467" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-abaad96f1c749bb0cf1e94ef780e949c2c87a9e7"><title>127 · abaad96 · Factor route gradients without dividing by route probabilities, including zero weights.</title><circle cx="1044.09" cy="467" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-c6ad1d7cc7a660b6506775aa4bf466fc2e6aad93"><title>128 · c6ad1d7 · Expose optional detached Leviathan and JTok checkpoints for observing training dynamics.</title><circle cx="1058.86" cy="467" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-2c90e0c0b909ba7846d02c0175d70c1dddcb2244"><title>129 · 2c90e0c · Configure 100 training steps and 100 validation batches with optional dynamics checks.</title><circle cx="1073.64" cy="467" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-b2cd1aa3fb8233c2f6ed5cf6969e7d62b993cc08"><title>130 · b2cd1aa · Scale the row norm and preserve the additive epsilon in radial gradients.</title><circle cx="1088.41" cy="467" r="5" fill="#1468af"/></g>
+</g>
+<g id="training-diagnostics-patch-monitoring">
+<text x="32" y="551" class="topic" text-anchor="start">Patch training and token metrics</text>
+<text x="32" y="579" class="body" text-anchor="start">Select three ranks while retaining five metric slots.</text>
+<path d="M32 602 H1328" stroke="#dbe3ea"/>
+<path d="M646 557 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="training-diagnostics-d5c29f010d862b02639401ad64c6dd64f9dc3bdb"><title>131 · d5c29f0 · Add patch pooling, group weighting, token rankings and two GPU backends for SiameseNorm.</title><circle cx="1103.18" cy="557" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-7147175576f9042caa323bbfa7cf69301c319f91"><title>132 · 7147175 · Merge PR #30 with patch preparation primitives and opt-in token diagnostics.</title><circle cx="1117.95" cy="557" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-4ec02777d798bb36957d22d9ef66545054791269"><title>133 · 4ec0277 · Add device-side metric finalization from eleven accumulated FP64 values.</title><circle cx="1132.73" cy="557" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-cb824083d97316a1b46ef701e66ad71fda1ba28a"><title>134 · cb82408 · Merge PR #31 and export the language-model metric finalizer.</title><circle cx="1147.5" cy="557" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-92e691f0a670531f23ccbc7983e171767fe4cecd"><title>135 · 92e691f · Specialize lock and split reducers for three or five ranking keys.</title><circle cx="1162.27" cy="557" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-30692131df08146da0e42e2a76aedeec2b529859"><title>136 · 3069213 · Merge PR #32 while retaining five-rank selection for existing Boolean callers.</title><circle cx="1177.05" cy="557" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-5a3138d5ead0192b835f498c87af4ae3fed29316"><title>137 · 5a3138d · Exclude nonfinite sentinel keys from hits and enforce matching merge widths.</title><circle cx="1191.82" cy="557" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-a5c5b7929c3e746e7431850d6e08efd876334c60"><title>138 · a5c5b79 · Merge PR #33 with tests for sentinel keys and invalid merge widths.</title><circle cx="1206.59" cy="557" r="5" fill="#1468af"/></g>
+</g>
+<g id="training-diagnostics-copy-paste-loss">
+<text x="32" y="641" class="topic" text-anchor="start">Sparse Copy-Paste loss</text>
+<text x="32" y="669" class="body" text-anchor="start">Merge repeated IDs and return sink mass to vocabulary.</text>
+<path d="M32 692 H1328" stroke="#dbe3ea"/>
+<path d="M646 647 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="training-diagnostics-4e676ab918edf5c17c55f2941a2ef368319ba1ac"><title>139 · 4e676ab · Combine vocabulary statistics and sparse pointer mass with gradients through gate and sink.</title><circle cx="1221.36" cy="647" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-20816e0ee4fb64c3a8c9df62a2a627602dd3e59d"><title>140 · 20816e0 · Extend Copy-Paste reduction and gradient comparisons to FP16 with dtype-specific tolerances.</title><circle cx="1236.14" cy="647" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-96421579527d3038765d8b19673509a5f6267d1f"><title>141 · 9642157 · Pack valid rows on device, skip empty tiles and expose six diagnostic sums.</title><circle cx="1250.91" cy="647" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-5418f3d45f7d6485f99979e1c163de8029de5c7d"><title>142 · 5418f3d · Check wrapper CE, MiLe, μ-loss and token ranks against dense calculations.</title><circle cx="1265.68" cy="647" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-72e416256af6837d05841ad8eb9e7074fd78aa0b"><title>143 · 72e4162 · Merge PR #34 with the sparse Copy-Paste objective and diagnostics.</title><circle cx="1280.45" cy="647" r="5" fill="#1468af"/></g>
+</g>
+<g id="training-diagnostics-meap-gradient-isolation">
+<text x="32" y="731" class="topic" text-anchor="start">Masked Leviathan gradients</text>
+<text x="32" y="759" class="body" text-anchor="start">Neutralize masked factors before exponentiation.</text>
+<path d="M32 782 H1328" stroke="#dbe3ea"/>
+<path d="M646 737 H1324" stroke="#cfdae4" stroke-width="2"/>
+<g id="training-diagnostics-104e69099c7fb0aeb11c1423c0f912f0c702466a"><title>144 · 104e690 · Neutralize discarded MEAP factors and center dense spline derivatives around the first knot.</title><circle cx="1295.23" cy="737" r="5" fill="#1468af"/></g>
+<g id="training-diagnostics-d8905f3dc69952880c9bd159952be109b72d85a7"><title>145 · d8905f3 · Merge PR #35 with coverage for masked gradients and shared seed behavior.</title><circle cx="1310" cy="737" r="5" fill="#1468af"/></g>
+</g>
+</svg>

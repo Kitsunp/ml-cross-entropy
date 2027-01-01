@@ -23,7 +23,11 @@ def make_triton_leviathan_generator(reference_cls: type[nn.Module]) -> type[nn.M
     class TritonLeviathanGenerator(reference_cls):
         use_leviathan_triton = True
 
-        def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
+        def forward(self, token_ids: torch.Tensor, *args: Any, **kwargs: Any) -> Any:
+            # Only the embedding-only call belongs to this adapter. The model
+            # owns MEAP, JTok geometry and any diagnostic return values.
+            if args or kwargs:
+                return super().forward(token_ids, *args, **kwargs)
             # This is the original model implementation's fallback boundary:
             # CPU, unsupported shapes, and an explicitly disabled kernel keep
             # using ``LeviathanGenerator.forward`` unchanged.
@@ -60,12 +64,12 @@ def replace_leviathan_generator(
     *,
     use_kernel: bool = True,
 ) -> nn.Module:
-    """Replace ``model.model.token_generator`` without changing state names.
+    """Enable or disable Leviathan dispatch without changing state names.
 
-    Call this after constructing ``NeoLLMForCausalLM`` and before FSDP wrapping
-    or ``torch.compile``.  The replacement subclasses the model's own
-    ``LeviathanGenerator``, so its parameter names and initialization contract
-    remain unchanged.  The returned object is the same model instance.
+    Generators exposing their own switch keep their parameters and forward
+    contract. Legacy generators are replaced with a subclass, so call this
+    before constructing the optimizer, wrapping with FSDP or compiling.
+    The returned object is the same model instance.
     """
     container: Any = getattr(model, "model", model)
     generator = getattr(container, "token_generator", None)
@@ -75,12 +79,12 @@ def replace_leviathan_generator(
             "`use_token_generator=True` first."
         )
 
-    generator_cls = type(generator)
-    if getattr(generator_cls, "use_leviathan_triton", False):
+    # Modern generators set this flag on the instance, possibly to False.
+    if hasattr(generator, "use_leviathan_triton"):
         generator.use_leviathan_triton = bool(use_kernel)
         return model
 
-    triton_cls = make_triton_leviathan_generator(generator_cls)
+    triton_cls = make_triton_leviathan_generator(type(generator))
     replacement = triton_cls(generator.config)
     first_parameter = next(generator.parameters())
     original_requires_grad = {

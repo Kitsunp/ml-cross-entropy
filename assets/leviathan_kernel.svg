@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1860 1050" width="1860" height="1050" role="img" aria-labelledby="lev-base-title lev-base-desc" text-anchor="middle" font-family="Arial, sans-serif">
+  <title id="lev-base-title">Leviathan · From a token ID to its embedding</title>
+  <desc id="lev-base-desc">Token 27 selects three codebook rows. Two heads turn their sum into spline coordinates and multiply per-coordinate responses. Projected heads add to one four-dimensional embedding. The output classifier is separate.</desc>
+  <defs><marker id="lev-base-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6877"/></marker></defs>
+  <rect x="0" y="0" width="1860" height="1050" rx="0" fill="#ffffff"/>
+  <text x="930" y="49" font-size="36" fill="#203348" font-weight="700" font-family="Georgia, Times New Roman, serif">Leviathan · From a token ID to its embedding</text>
+  <text x="930" y="82" font-size="19" fill="#5a6877">Worked example  ·  V = 64  ·  Three base-four digits  ·  Two seed coordinates  ·  Two heads  ·  Two product modes  ·  Width D = 4</text>
+  <rect x="30" y="110" width="580" height="830" rx="16" fill="#fbfaf7" stroke="#d7d1c7" stroke-width="1.8"/>
+  <text x="320" y="151" font-size="28" fill="#203348" font-weight="700" font-family="Georgia, Times New Roman, serif">(a)  Build a shared seed</text>
+  <text x="320" y="183" font-size="16" fill="#5a6877" font-weight="700">ONE LOOKUP PER DIGIT</text>
+  <rect x="640" y="110" width="580" height="830" rx="16" fill="#fbfaf7" stroke="#d7d1c7" stroke-width="1.8"/>
+  <text x="930" y="151" font-size="28" fill="#203348" font-weight="700" font-family="Georgia, Times New Roman, serif">(b)  Evaluate a head</text>
+  <text x="930" y="183" font-size="16" fill="#5a6877" font-weight="700">HEAD A   ·   FIRST COORDINATE</text>
+  <rect x="1250" y="110" width="580" height="830" rx="16" fill="#fbfaf7" stroke="#d7d1c7" stroke-width="1.8"/>
+  <text x="1540" y="151" font-size="28" fill="#203348" font-weight="700" font-family="Georgia, Times New Roman, serif">(c)  Combine the heads</text>
+  <text x="1540" y="183" font-size="16" fill="#5a6877" font-weight="700">TWO PROJECTIONS   ·   ONE EMBEDDING</text>
+  <rect x="135" y="214" width="370" height="60" rx="8" fill="#505d69"/>
+  <text x="320" y="251" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">27 = 1 × 4² + 2 × 4 + 3</text>
+  <path d="M252 274L152 311" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <text x="152" y="340" font-size="23" fill="#203348" font-family="Georgia, Times New Roman, serif" font-style="italic">C₀ [1]</text>
+  <text x="70" y="383" font-size="16" fill="#5a6877">0</text>
+  <rect x="93" y="357" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="153" y="357" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <text x="70" y="423" font-size="16" fill="#5a6877">1</text>
+  <rect x="93" y="397" width="57" height="37" rx="3" fill="#387fae"/>
+  <text x="122" y="422" font-size="20" fill="#ffffff" font-weight="700">0.5</text>
+  <rect x="153" y="397" width="57" height="37" rx="3" fill="#387fae"/>
+  <text x="182" y="422" font-size="20" fill="#ffffff" font-weight="700">0</text>
+  <text x="70" y="463" font-size="16" fill="#5a6877">2</text>
+  <rect x="93" y="437" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="153" y="437" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <text x="70" y="503" font-size="16" fill="#5a6877">3</text>
+  <rect x="93" y="477" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="153" y="477" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <path d="M152 517L222 568" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <path d="M320 274L320 311" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <text x="320" y="340" font-size="23" fill="#203348" font-family="Georgia, Times New Roman, serif" font-style="italic">C₁ [2]</text>
+  <rect x="261" y="357" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="321" y="357" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="261" y="397" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="321" y="397" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="261" y="437" width="57" height="37" rx="3" fill="#387fae"/>
+  <text x="290" y="462" font-size="20" fill="#ffffff" font-weight="700">0.5</text>
+  <rect x="321" y="437" width="57" height="37" rx="3" fill="#387fae"/>
+  <text x="350" y="462" font-size="20" fill="#ffffff" font-weight="700">−0.5</text>
+  <rect x="261" y="477" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="321" y="477" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <path d="M320 517L320 568" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <path d="M388 274L488 311" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <text x="488" y="340" font-size="23" fill="#203348" font-family="Georgia, Times New Roman, serif" font-style="italic">C₂ [3]</text>
+  <rect x="429" y="357" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="489" y="357" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="429" y="397" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="489" y="397" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="429" y="437" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="489" y="437" width="57" height="37" rx="3" fill="#dce4eb"/>
+  <rect x="429" y="477" width="57" height="37" rx="3" fill="#387fae"/>
+  <text x="458" y="502" font-size="20" fill="#ffffff" font-weight="700">0</text>
+  <rect x="489" y="477" width="57" height="37" rx="3" fill="#387fae"/>
+  <text x="518" y="502" font-size="20" fill="#ffffff" font-weight="700">−0.5</text>
+  <path d="M488 517L418 568" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="104" y="571" width="432" height="78" rx="8" fill="#505d69"/>
+  <text x="320" y="607" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">z = C₀[1] + C₁[2] + C₂[3]</text>
+  <text x="320" y="632" font-size="17" fill="#ffffff">Add the selected rows element by element</text>
+  <path d="M320 649L320 684" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="219" y="689" width="99" height="52" rx="4" fill="#387fae"/>
+  <text x="268.5" y="722.3333333333334" font-size="22" fill="#ffffff" font-weight="700">1</text>
+  <rect x="322" y="689" width="99" height="52" rx="4" fill="#387fae"/>
+  <text x="371.5" y="722.3333333333334" font-size="22" fill="#ffffff" font-weight="700">−1</text>
+  <text x="320" y="775" font-size="19" fill="#203348">Both heads read the same seed z.</text>
+  <path d="M280 795L188 846" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <path d="M360 795L452 846" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="77" y="849" width="222" height="60" rx="8" fill="#348253"/>
+  <text x="188" y="886" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">Head A  ·  Pₐ z</text>
+  <rect x="341" y="849" width="222" height="60" rx="8" fill="#896b98"/>
+  <text x="452" y="886" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">Head B  ·  Pᵦ z</text>
+  <rect x="683" y="214" width="494" height="76" rx="8" fill="#505d69"/>
+  <text x="930" y="249" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">x = sigmoid( LayerNorm(Pₐ z) / 2 )</text>
+  <text x="930" y="274" font-size="17" fill="#ffffff">Each head learns its own projection and affine scale</text>
+  <path d="M930 290L930 322" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="673" y="325" width="514" height="280" rx="11" fill="#ffffff" stroke="#9aaab6" stroke-width="1.8" stroke-dasharray="8 6"/>
+  <text x="930" y="357" font-size="16" fill="#5a6877" font-weight="700">NORMALIZED QUADRATIC B-SPLINES</text>
+  <path d="M726 391V518H1134" fill="none" stroke="#9aaab6" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="M930 376V518" fill="none" stroke="#5a6877" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5"/>
+  <path d="M726.0 398.9L730.1 400.2L734.2 401.7L738.2 403.1L742.3 404.6L746.4 406.2L750.5 407.8L754.6 409.4L758.6 411.1L762.7 412.9L766.8 414.7L770.9 416.5L775.0 418.4L779.0 420.3L783.1 422.3L787.2 424.4L791.3 426.5L795.4 428.7L799.4 430.9L803.5 433.2L807.6 435.6L811.7 438.0L815.8 440.5L819.8 443.1L823.9 445.8L828.0 448.5L832.1 451.3L836.2 453.9L840.2 456.6L844.3 459.2L848.4 461.7L852.5 464.2L856.6 466.6L860.6 469.0L864.7 471.3L868.8 473.5L872.9 475.7L877.0 477.9L881.0 479.9L885.1 482.0L889.2 483.9L893.3 485.9L897.4 487.7L901.4 489.5L905.5 491.3L909.6 493.0L913.7 494.6L917.8 496.2L921.8 497.7L925.9 499.2L930.0 500.6L934.1 502.0L938.2 503.3L942.2 504.5L946.3 505.7L950.4 506.9L954.5 508.0L958.6 509.0L962.6 510.0L966.7 510.9L970.8 511.7L974.9 512.6L979.0 513.3L983.0 514.0L987.1 514.6L991.2 515.2L995.3 515.7L999.4 516.2L1003.4 516.6L1007.5 517.0L1011.6 517.3L1015.7 517.6L1019.8 517.7L1023.8 517.9L1027.9 518.0L1032.0 518.0L1036.1 518.0L1040.2 518.0L1044.2 518.0L1048.3 518.0L1052.4 518.0L1056.5 518.0L1060.6 518.0L1064.6 518.0L1068.7 518.0L1072.8 518.0L1076.9 518.0L1081.0 518.0L1085.0 518.0L1089.1 518.0L1093.2 518.0L1097.3 518.0L1101.4 518.0L1105.4 518.0L1109.5 518.0L1113.6 518.0L1117.7 518.0L1121.8 518.0L1125.8 518.0L1129.9 518.0L1134.0 518.0" fill="none" stroke="#387fae" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M726.0 498.1L730.1 496.8L734.2 495.3L738.2 493.9L742.3 492.4L746.4 490.8L750.5 489.2L754.6 487.6L758.6 485.9L762.7 484.1L766.8 482.3L770.9 480.5L775.0 478.6L779.0 476.7L783.1 474.7L787.2 472.6L791.3 470.5L795.4 468.3L799.4 466.1L803.5 463.8L807.6 461.4L811.7 459.0L815.8 456.5L819.8 453.9L823.9 451.2L828.0 448.5L832.1 445.8L836.2 443.2L840.2 440.7L844.3 438.3L848.4 436.0L852.5 433.8L856.6 431.8L860.6 429.8L864.7 428.0L868.8 426.3L872.9 424.6L877.0 423.1L881.0 421.8L885.1 420.5L889.2 419.3L893.3 418.3L897.4 417.3L901.4 416.5L905.5 415.8L909.6 415.1L913.7 414.6L917.8 414.3L921.8 414.0L925.9 413.8L930.0 413.8L934.1 413.8L938.2 414.0L942.2 414.3L946.3 414.6L950.4 415.1L954.5 415.8L958.6 416.5L962.6 417.3L966.7 418.3L970.8 419.3L974.9 420.5L979.0 421.8L983.0 423.1L987.1 424.6L991.2 426.3L995.3 428.0L999.4 429.8L1003.4 431.8L1007.5 433.8L1011.6 436.0L1015.7 438.3L1019.8 440.7L1023.8 443.2L1027.9 445.8L1032.0 448.5L1036.1 451.2L1040.2 453.9L1044.2 456.5L1048.3 459.0L1052.4 461.4L1056.5 463.8L1060.6 466.1L1064.6 468.3L1068.7 470.5L1072.8 472.6L1076.9 474.7L1081.0 476.7L1085.0 478.6L1089.1 480.5L1093.2 482.3L1097.3 484.1L1101.4 485.9L1105.4 487.6L1109.5 489.2L1113.6 490.8L1117.7 492.4L1121.8 493.9L1125.8 495.3L1129.9 496.8L1134.0 498.1" fill="none" stroke="#348253" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M726.0 518.0L730.1 518.0L734.2 518.0L738.2 518.0L742.3 518.0L746.4 518.0L750.5 518.0L754.6 518.0L758.6 518.0L762.7 518.0L766.8 518.0L770.9 518.0L775.0 518.0L779.0 518.0L783.1 518.0L787.2 518.0L791.3 518.0L795.4 518.0L799.4 518.0L803.5 518.0L807.6 518.0L811.7 518.0L815.8 518.0L819.8 518.0L823.9 518.0L828.0 518.0L832.1 518.0L836.2 517.9L840.2 517.7L844.3 517.6L848.4 517.3L852.5 517.0L856.6 516.6L860.6 516.2L864.7 515.7L868.8 515.2L872.9 514.6L877.0 514.0L881.0 513.3L885.1 512.6L889.2 511.7L893.3 510.9L897.4 510.0L901.4 509.0L905.5 508.0L909.6 506.9L913.7 505.7L917.8 504.5L921.8 503.3L925.9 502.0L930.0 500.6L934.1 499.2L938.2 497.7L942.2 496.2L946.3 494.6L950.4 493.0L954.5 491.3L958.6 489.5L962.6 487.7L966.7 485.9L970.8 483.9L974.9 482.0L979.0 479.9L983.0 477.9L987.1 475.7L991.2 473.5L995.3 471.3L999.4 469.0L1003.4 466.6L1007.5 464.2L1011.6 461.7L1015.7 459.2L1019.8 456.6L1023.8 453.9L1027.9 451.3L1032.0 448.5L1036.1 445.8L1040.2 443.1L1044.2 440.5L1048.3 438.0L1052.4 435.6L1056.5 433.2L1060.6 430.9L1064.6 428.7L1068.7 426.5L1072.8 424.4L1076.9 422.3L1081.0 420.3L1085.0 418.4L1089.1 416.5L1093.2 414.7L1097.3 412.9L1101.4 411.1L1105.4 409.4L1109.5 407.8L1113.6 406.2L1117.7 404.6L1121.8 403.1L1125.8 401.7L1129.9 400.2L1134.0 398.9" fill="none" stroke="#896b98" stroke-width="3.6" stroke-linejoin="round"/>
+  <circle cx="930" cy="413.75" r="5.5" fill="#348253"/>
+  <circle cx="930" cy="500.625" r="5.5" fill="#203348"/>
+  <text x="726" y="543" font-size="16" fill="#5a6877">0</text>
+  <text x="930" y="543" font-size="17" fill="#203348" font-weight="700">x₁ = 0.5</text>
+  <text x="1134" y="543" font-size="16" fill="#5a6877">1</text>
+  <rect x="779" y="557" width="98" height="34" rx="4" fill="#387fae"/>
+  <text x="828" y="579.6666666666666" font-size="17" fill="#ffffff" font-weight="700">0.125</text>
+  <rect x="881" y="557" width="98" height="34" rx="4" fill="#348253"/>
+  <text x="930" y="579.6666666666666" font-size="17" fill="#ffffff" font-weight="700">0.750</text>
+  <rect x="983" y="557" width="98" height="34" rx="4" fill="#896b98"/>
+  <text x="1032" y="579.6666666666666" font-size="17" fill="#ffffff" font-weight="700">0.125</text>
+  <path d="M930 605L930 635" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <text x="930" y="663" font-size="19" fill="#203348">Mode 1 coefficients  ·  1 + Δ</text>
+  <rect x="779" y="677" width="98" height="38" rx="4" fill="#f6dfb1"/>
+  <text x="828" y="702.3333333333334" font-size="19" fill="#203348" font-weight="700">1.0</text>
+  <rect x="881" y="677" width="98" height="38" rx="4" fill="#f6dfb1"/>
+  <text x="930" y="702.3333333333334" font-size="19" fill="#203348" font-weight="700">1.4</text>
+  <rect x="983" y="677" width="98" height="38" rx="4" fill="#f6dfb1"/>
+  <text x="1032" y="702.3333333333334" font-size="19" fill="#203348" font-weight="700">1.0</text>
+  <path d="M930 715L930 745" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="682" y="747" width="496" height="74" rx="8" fill="#348253"/>
+  <text x="930" y="781" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">φ₁ = 0.125 + 1.05 + 0.125 = 1.30</text>
+  <text x="930" y="806" font-size="17" fill="#ffffff">The second coordinate gives φ₂ = 0.80</text>
+  <path d="M930 821L930 851" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="682" y="854" width="496" height="56" rx="8" fill="#505d69"/>
+  <text x="930" y="889" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">Mₐ₁ ≈ 1.30 × 0.80 = 1.04</text>
+  <text x="1407" y="235" font-size="20" fill="#348253" font-weight="700">Head A  ·  modes</text>
+  <rect x="1319" y="253" width="86" height="45" rx="4" fill="#348253"/>
+  <text x="1362" y="282.1666666666667" font-size="20" fill="#ffffff" font-weight="700">1.04</text>
+  <rect x="1409" y="253" width="86" height="45" rx="4" fill="#348253"/>
+  <text x="1452" y="282.1666666666667" font-size="20" fill="#ffffff" font-weight="700">0.60</text>
+  <path d="M1407 299L1407 330" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="1293.5" y="333" width="227" height="60" rx="8" fill="#505d69"/>
+  <text x="1407" y="370" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">Mₐ Wₐ</text>
+  <text x="1673" y="235" font-size="20" fill="#896b98" font-weight="700">Head B  ·  modes</text>
+  <rect x="1585" y="253" width="86" height="45" rx="4" fill="#896b98"/>
+  <text x="1628" y="282.1666666666667" font-size="20" fill="#ffffff" font-weight="700">1.00</text>
+  <rect x="1675" y="253" width="86" height="45" rx="4" fill="#896b98"/>
+  <text x="1718" y="282.1666666666667" font-size="20" fill="#ffffff" font-weight="700">0.50</text>
+  <path d="M1673 299L1673 330" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="1559.5" y="333" width="227" height="60" rx="8" fill="#505d69"/>
+  <text x="1673" y="370" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">Mᵦ Wᵦ</text>
+  <path d="M1407 393L1407 425" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <path d="M1673 393V406H1787V518H1744" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="1350" y="428" width="92" height="44" rx="4" fill="#348253"/>
+  <text x="1396" y="456.3333333333333" font-size="19" fill="#ffffff" font-weight="700">1.04</text>
+  <rect x="1446" y="428" width="92" height="44" rx="4" fill="#348253"/>
+  <text x="1492" y="456.3333333333333" font-size="19" fill="#ffffff" font-weight="700">0.60</text>
+  <rect x="1542" y="428" width="92" height="44" rx="4" fill="#348253"/>
+  <text x="1588" y="456.3333333333333" font-size="19" fill="#ffffff" font-weight="700">1.04</text>
+  <rect x="1638" y="428" width="92" height="44" rx="4" fill="#348253"/>
+  <text x="1684" y="456.3333333333333" font-size="19" fill="#ffffff" font-weight="700">0.60</text>
+  <rect x="1350" y="496" width="92" height="44" rx="4" fill="#896b98"/>
+  <text x="1396" y="524.3333333333334" font-size="19" fill="#ffffff" font-weight="700">−0.04</text>
+  <rect x="1446" y="496" width="92" height="44" rx="4" fill="#896b98"/>
+  <text x="1492" y="524.3333333333334" font-size="19" fill="#ffffff" font-weight="700">0.40</text>
+  <rect x="1542" y="496" width="92" height="44" rx="4" fill="#896b98"/>
+  <text x="1588" y="524.3333333333334" font-size="19" fill="#ffffff" font-weight="700">−1.04</text>
+  <rect x="1638" y="496" width="92" height="44" rx="4" fill="#896b98"/>
+  <text x="1684" y="524.3333333333334" font-size="19" fill="#ffffff" font-weight="700">0.40</text>
+  <text x="1318" y="526" font-size="31" fill="#203348" font-weight="700">+</text>
+  <path d="M1327 556H1753" fill="none" stroke="#5a6877" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="1350" y="572" width="92" height="46" rx="4" fill="#387fae"/>
+  <text x="1396" y="602" font-size="21" fill="#ffffff" font-weight="700">1</text>
+  <rect x="1446" y="572" width="92" height="46" rx="4" fill="#387fae"/>
+  <text x="1492" y="602" font-size="21" fill="#ffffff" font-weight="700">1</text>
+  <rect x="1542" y="572" width="92" height="46" rx="4" fill="#387fae"/>
+  <text x="1588" y="602" font-size="21" fill="#ffffff" font-weight="700">0</text>
+  <rect x="1638" y="572" width="92" height="46" rx="4" fill="#387fae"/>
+  <text x="1684" y="602" font-size="21" fill="#ffffff" font-weight="700">1</text>
+  <text x="1540" y="652" font-size="25" fill="#203348" font-family="Georgia, Times New Roman, serif" font-style="italic">E₂₇ = Mₐ Wₐ + Mᵦ Wᵦ</text>
+  <path d="M1540 668L1540 703" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="1318" y="707" width="444" height="63" rx="8" fill="#505d69"/>
+  <text x="1540" y="745.5" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">Causal decoder  ·  D = 4</text>
+  <path d="M1540 770L1540 802" fill="none" stroke="#5a6877" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#lev-base-arrow)"/>
+  <rect x="1318" y="805" width="444" height="73" rx="8" fill="#b85e55"/>
+  <text x="1540" y="838.5" font-size="23" fill="#ffffff" font-family="Georgia, Times New Roman, serif" font-style="italic">Separate classifier  ·  V × D</text>
+  <text x="1540" y="863.5" font-size="17" fill="#ffffff">CCE scores vocabulary tiles at the output</text>
+  <text x="1540" y="913" font-size="17" fill="#5a6877">The input generator and output weights are untied.</text>
+  <rect x="30" y="964" width="1800" height="62" rx="9" fill="#f3f6f8" stroke="#d7e0e6" stroke-width="1.8"/>
+  <rect x="57" y="984" width="24" height="21" rx="2" fill="#387fae"/>
+  <text x="91" y="1001" font-size="17" fill="#203348" text-anchor="start">Seed or embedding</text>
+  <rect x="306" y="984" width="24" height="21" rx="2" fill="#348253"/>
+  <text x="340" y="1001" font-size="17" fill="#203348" text-anchor="start">Head A</text>
+  <rect x="471" y="984" width="24" height="21" rx="2" fill="#896b98"/>
+  <text x="505" y="1001" font-size="17" fill="#203348" text-anchor="start">Head B</text>
+  <rect x="633" y="984" width="24" height="21" rx="2" fill="#b85e55"/>
+  <text x="667" y="1001" font-size="17" fill="#203348" text-anchor="start">Output head</text>
+  <text x="1800" y="1001" font-size="17" fill="#203348" text-anchor="end">The spline scale is fixed here. The paper learns it per head and coordinate.</text>
+</svg>
