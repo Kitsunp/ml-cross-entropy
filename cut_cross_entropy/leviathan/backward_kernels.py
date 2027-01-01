@@ -431,8 +431,12 @@ def leviathan_backward_triton(grad_out, params, cfg, saved, ids,
     Wout = params["head_out_weight"]
     z = saved["z"]
     M = saved["modes_por_head"]            # [N, h, krank] bf16 (kernel fwd)
-    if M.ndim == 3 and M.shape[0] == h and M.shape[1] == N:
-        M = M.permute(1, 0, 2).contiguous()  # tolerate torch-bwd normalization
+    # Native checkpoints are token-first, even when N == h. The full
+    # head-first debug reference also saves B, unlike the native forward.
+    if M.ndim == 3 and M.shape[:2] == (h, N) and (
+        N != h or saved.get("B_por_head") is not None
+    ):
+        M = M.permute(1, 0, 2).contiguous()
     xhat = saved["x_hat_por_head"]         # [h, N, d] fp32
     rsqrt = saved["rsqrt_por_head"]        # [h, N, 1] fp32
     t_saved = saved.get("t_por_head")
